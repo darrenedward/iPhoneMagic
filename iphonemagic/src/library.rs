@@ -202,8 +202,11 @@ pub fn insert_tracks(conn: &Connection, tracks: &[NewTrack]) -> Result<Vec<i64>>
             "INSERT INTO item (item_pid, media_type, title_order, title_order_section,
                 item_artist_pid, item_artist_order, item_artist_order_section,
                 album_pid, album_artist_pid, genre_id, disc_number, track_number,
-                base_location_id, in_my_library, date_added)
-             VALUES (?1, 8, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 1, ?13)",
+                base_location_id, keep_local, keep_local_status,
+                keep_local_status_reason, keep_local_constraints,
+                in_my_library, date_added)
+             VALUES (?1, 8, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
+                     1, 2, 0, 0, 1, ?13)",
             rusqlite::params![
                 item_pid,
                 title_order,
@@ -246,6 +249,30 @@ pub fn insert_tracks(conn: &Connection, tracks: &[NewTrack]) -> Result<Vec<i64>>
     }
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
     Ok(pids)
+}
+
+/// Mark tracks written into iPhoneMagic's managed music directory as local.
+///
+/// iOS can retain the library row and playlist membership while treating a
+/// track as unavailable if these flags are left at their default zero values.
+/// The original local rows on the device use keep_local=1/status=2, so apply
+/// the same state to existing iPhoneMagic rows as well as new inserts.
+pub fn mark_local_tracks_available(conn: &Connection) -> Result<usize> {
+    Ok(conn.execute(
+        "UPDATE item
+         SET keep_local = 1,
+             keep_local_status = 2,
+             keep_local_status_reason = 0,
+             keep_local_constraints = 0
+         WHERE base_location_id = ?1
+           AND in_my_library = 1
+           AND media_type = 8
+           AND EXISTS(
+               SELECT 1 FROM item_extra ie
+               WHERE ie.item_pid = item.item_pid AND ie.location <> ''
+           )",
+        [BASE_LOCATION_ID],
+    )?)
 }
 
 /// Device-side filename: 32-hex chars + the source extension.
@@ -971,6 +998,51 @@ mod tests {
             )
             .unwrap(),
             "ab/0123456789abcdef"
+        );
+    }
+
+    #[test]
+    fn mark_local_tracks_available_repairs_managed_rows_only() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE item (
+                item_pid INTEGER PRIMARY KEY,
+                base_location_id INTEGER NOT NULL,
+                keep_local INTEGER NOT NULL,
+                keep_local_status INTEGER NOT NULL,
+                keep_local_status_reason INTEGER NOT NULL,
+                keep_local_constraints INTEGER NOT NULL,
+                in_my_library INTEGER NOT NULL,
+                media_type INTEGER NOT NULL
+            );
+            CREATE TABLE item_extra (item_pid INTEGER PRIMARY KEY, location TEXT NOT NULL);
+            INSERT INTO item VALUES (1, 9001, 0, 0, 0, 0, 1, 8);
+            INSERT INTO item_extra VALUES (1, 'managed.mp3');
+            INSERT INTO item VALUES (2, 9001, 0, 0, 0, 0, 1, 8);
+            INSERT INTO item_extra VALUES (2, '');
+            INSERT INTO item VALUES (3, 9002, 0, 0, 0, 0, 1, 8);
+            INSERT INTO item_extra VALUES (3, 'other.mp3');",
+        )
+        .unwrap();
+
+        assert_eq!(mark_local_tracks_available(&conn).unwrap(), 1);
+        assert_eq!(
+            conn.query_row(
+                "SELECT keep_local, keep_local_status FROM item WHERE item_pid = 1",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .unwrap(),
+            (1, 2)
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT keep_local, keep_local_status FROM item WHERE item_pid = 2",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .unwrap(),
+            (0, 0)
         );
     }
 }

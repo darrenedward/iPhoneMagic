@@ -187,6 +187,7 @@ pub async fn run(dir: &Path, dry_run: bool) -> Result<()> {
             library::ensure_track_artwork(&conn, track.item_pid, track.album_pid, &asset)?;
         }
     }
+    library::mark_local_tracks_available(&conn)?;
     let downloaded = crate::export::export_tracks(&mut afc, &conn, &to_computer, dir).await?;
     drop(conn);
     if writes_db {

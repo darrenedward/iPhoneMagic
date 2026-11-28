@@ -842,6 +842,7 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 library::insert_tracks(&conn, &to_insert)?
             };
+            let local_tracks = library::mark_local_tracks_available(&conn)?;
             if let Some(name) = &playlist {
                 let mut playlist_pids = plan.existing_pids_to_link.clone();
                 playlist_pids.extend(pids.iter().copied());
@@ -853,6 +854,7 @@ async fn main() -> anyhow::Result<()> {
             drop(conn);
             library::push_db(&mut afc, &db).await?;
             device::post_sync_finished(&mut np).await;
+            println!("marked {} managed track(s) as local", local_tracks);
             if pids.is_empty() && plan.existing_pids_to_link.is_empty() {
                 println!("nothing new to add; the selected tracks are already on the phone");
             } else {
