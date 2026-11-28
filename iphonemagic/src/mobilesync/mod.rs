@@ -1,5 +1,5 @@
 //! Live com.apple.mobilesync client — the DL*/SD* device-link sync protocol
-//! Xilisoft uses to read/write Contacts without a full backup.
+//! used to read/write Contacts without a full backup.
 //! Message shapes mirror libimobiledevice's mobilesync.c plus the verified
 //! wire trace from libimobiledevice issue #864.
 
@@ -65,8 +65,8 @@ fn arr_bool(v: &Value, i: usize) -> bool {
         .unwrap_or(false)
 }
 
-/// Timestamp-style computer anchor used by iTunes/Xilisoft's Contacts
-/// MobileSync exchange. The device returns its own normalized computer anchor
+/// Timestamp-style computer anchor used by the Contacts MobileSync exchange.
+/// The device returns its own normalized computer anchor
 /// after accepting a session; this value is only the first-session seed.
 fn default_computer_anchor(_udid: &str) -> String {
     let secs = std::time::SystemTime::now()
@@ -416,7 +416,7 @@ pub async fn tethered_sync_enabled(link: &DeviceLink) -> anyhow::Result<bool> {
 }
 
 /// Make sure Contacts tethered sync is permitted. Persists a small lockdown
-/// value on the device when it isn't already set (like Xilisoft/iTunes do).
+/// value on the device when it isn't already set.
 pub async fn ensure_tethered_sync(link: &DeviceLink) -> anyhow::Result<()> {
     if tethered_sync_enabled(link).await? {
         return Ok(());

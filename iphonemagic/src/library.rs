@@ -3,7 +3,7 @@
 use anyhow::Result;
 use idevice::services::afc::opcode::AfcFopenMode;
 use idevice::services::afc::AfcClient;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use sha1::{Digest, Sha1};
 use std::path::{Path, PathBuf};
 
@@ -268,10 +268,32 @@ pub struct TrackRow {
     pub location: String,
     pub base_location_id: i64,
     pub album_pid: i64,
+    pub artwork_path: String,
 }
 
 const TRACK_COLS: &str = "SELECT i.item_pid, COALESCE(ie.title,''), COALESCE(ia.item_artist,''),
         COALESCE(a.album,''), COALESCE(g.genre,''), COALESCE(ie.location,''), i.base_location_id, i.album_pid
+        , COALESCE(
+            (SELECT a_item.relative_path
+             FROM artwork_token at_item
+             JOIN artwork a_item
+               ON a_item.artwork_token = at_item.artwork_token
+              AND a_item.artwork_source_type = at_item.artwork_source_type
+              AND a_item.artwork_variant_type = at_item.artwork_variant_type
+             WHERE at_item.entity_pid = i.item_pid AND at_item.entity_type = 0
+               AND at_item.artwork_type = 1 AND a_item.relative_path <> ''
+             LIMIT 1),
+            (SELECT a_album.relative_path
+             FROM artwork_token at_album
+             JOIN artwork a_album
+               ON a_album.artwork_token = at_album.artwork_token
+              AND a_album.artwork_source_type = at_album.artwork_source_type
+              AND a_album.artwork_variant_type = at_album.artwork_variant_type
+             WHERE at_album.entity_pid = i.album_pid AND at_album.entity_type = 4
+               AND at_album.artwork_type = 6 AND a_album.relative_path <> ''
+             LIMIT 1),
+            ''
+        )
  FROM item i
  JOIN item_extra ie ON ie.item_pid = i.item_pid
  LEFT JOIN item_artist ia ON ia.item_artist_pid = i.item_artist_pid
@@ -294,6 +316,7 @@ fn map_rows(
                 location: r.get(5)?,
                 base_location_id: r.get(6)?,
                 album_pid: r.get(7)?,
+                artwork_path: r.get(8)?,
             })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -705,6 +728,40 @@ pub fn delete_playlist(conn: &Connection, name: &str) -> Result<usize> {
     Ok(removed)
 }
 
+/// Rename a user playlist without changing its membership rows or songs.
+pub fn rename_playlist(conn: &Connection, old_name: &str, new_name: &str) -> Result<()> {
+    let old_name = old_name.trim();
+    let new_name = new_name.trim();
+    anyhow::ensure!(!old_name.is_empty(), "playlist name is empty");
+    anyhow::ensure!(!new_name.is_empty(), "new playlist name is empty");
+    anyhow::ensure!(old_name != new_name, "playlist name is unchanged");
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=OFF;")?;
+    let container_pid: i64 = conn
+        .query_row(
+            "SELECT container_pid FROM container WHERE name = ?1 AND is_hidden = 0 AND distinguished_kind = 0",
+            [old_name],
+            |r| r.get(0),
+        )
+        .map_err(|_| anyhow::anyhow!("playlist {old_name:?} not found"))?;
+    let duplicate: Option<i64> = conn
+        .query_row(
+            "SELECT container_pid FROM container WHERE name = ?1 AND is_hidden = 0 AND distinguished_kind = 0",
+            [new_name],
+            |r| r.get(0),
+        )
+        .optional()?;
+    anyhow::ensure!(
+        duplicate.is_none(),
+        "playlist {new_name:?} already exists"
+    );
+    conn.execute(
+        "UPDATE container SET name = ?1, date_modified = ?2 WHERE container_pid = ?3",
+        rusqlite::params![new_name, mac_epoch_now() as i64, container_pid],
+    )?;
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+    Ok(())
+}
+
 pub async fn upload_track(afc: &mut AfcClient, local: &Path, device_name: &str) -> Result<()> {
     let data = std::fs::read(local)?;
     let remote = format!("{MUSIC_DIR}/{device_name}");
@@ -796,6 +853,57 @@ mod tests {
         assert!(!memberships.contains_key(&999));
         assert!(!memberships.contains_key(&11));
         assert!(!memberships.contains_key(&12));
+    }
+
+    #[test]
+    fn renaming_playlist_preserves_membership_and_rejects_duplicate_names() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE container (
+                container_pid INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                is_hidden INTEGER NOT NULL,
+                distinguished_kind INTEGER NOT NULL,
+                date_modified INTEGER NOT NULL
+            );
+            CREATE TABLE item (
+                item_pid INTEGER PRIMARY KEY,
+                media_type INTEGER NOT NULL,
+                in_my_library INTEGER NOT NULL
+            );
+            CREATE TABLE container_item (
+                container_item_pid INTEGER PRIMARY KEY,
+                container_pid INTEGER NOT NULL,
+                item_pid INTEGER NOT NULL,
+                position INTEGER NOT NULL
+            );
+            INSERT INTO container VALUES (1, 'Old name', 0, 0, 0);
+            INSERT INTO container VALUES (2, 'Existing name', 0, 0, 0);
+            INSERT INTO item VALUES (10, 8, 1);
+            INSERT INTO container_item VALUES (100, 1, 10, 0);",
+        )
+        .unwrap();
+
+        rename_playlist(&conn, "Old name", "Renamed").unwrap();
+
+        let name: String = conn
+            .query_row(
+                "SELECT name FROM container WHERE container_pid = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(name, "Renamed");
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM container_item WHERE container_pid = 1 AND item_pid = 10",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            1
+        );
+        assert!(rename_playlist(&conn, "Renamed", "Existing name").is_err());
     }
 
     #[test]

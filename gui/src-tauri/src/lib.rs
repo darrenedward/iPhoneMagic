@@ -57,6 +57,10 @@ fn run_cli(args: &[&str]) -> Result<String, String> {
     let _device_guard = device_cli_lock()
         .lock()
         .map_err(|_| "device operation lock was poisoned".to_string())?;
+    run_cli_unlocked(args)
+}
+
+fn run_cli_unlocked(args: &[&str]) -> Result<String, String> {
     let bin = cli_path()?;
     let out = Command::new(&bin)
         .args(args)
@@ -1239,6 +1243,157 @@ async fn phone_audio_bytes(path: String) -> Result<Vec<u8>, String> {
     .await
 }
 
+#[derive(serde::Serialize)]
+struct ArtworkPreview {
+    path: String,
+    mime_type: String,
+    // The data URL keeps previews reliable in WebKit even when asset-scope
+    // permissions are still being refreshed after a cache invalidation or refresh.
+    #[serde(rename = "dataUrl")]
+    data_url: String,
+}
+
+fn image_mime_type(path: &std::path::Path) -> String {
+    match path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "bmp" => "image/bmp",
+        "webp" => "image/webp",
+        "tif" | "tiff" => "image/tiff",
+        _ => "application/octet-stream",
+    }
+    .to_string()
+}
+
+fn cache_file_in_dir(dir: &std::path::Path, kind: &str) -> Result<PathBuf, String> {
+    std::fs::read_dir(dir)
+        .map_err(|e| format!("read {kind} cache: {e}"))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.is_file())
+        .ok_or_else(|| format!("the media file has no embedded artwork"))
+}
+
+fn artwork_cache_root() -> Result<PathBuf, String> {
+    let root = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .ok_or_else(|| "cannot determine the artwork cache directory".to_string())?
+        .join("iphonemagic")
+        .join("artwork");
+    std::fs::create_dir_all(&root).map_err(|e| format!("create artwork cache root: {e}"))?;
+    Ok(root)
+}
+
+fn artwork_cache_key(value: &str) -> String {
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    value.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+fn local_artwork_cache_dir(file: &std::path::Path) -> Result<PathBuf, String> {
+    let metadata = std::fs::metadata(file).map_err(|e| format!("read media metadata: {e}"))?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let key = format!("{}:{}:{}", file.to_string_lossy(), metadata.len(), modified);
+    Ok(artwork_cache_root()?
+        .join("local")
+        .join(artwork_cache_key(&key)))
+}
+
+fn phone_artwork_cache_dir(relative_path: &str) -> Result<PathBuf, String> {
+    Ok(artwork_cache_root()?
+        .join("phone")
+        .join(artwork_cache_key(relative_path)))
+}
+
+fn allow_artwork_preview(
+    app: &tauri::AppHandle,
+    preview: &std::path::Path,
+) -> Result<ArtworkPreview, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use tauri::Manager;
+
+    app.asset_protocol_scope()
+        .allow_file(preview)
+        .map_err(|e| format!("allow artwork file: {e}"))?;
+    let mime_type = image_mime_type(preview);
+    let bytes = std::fs::read(preview).map_err(|e| format!("read artwork preview: {e}"))?;
+    Ok(ArtworkPreview {
+        data_url: format!("data:{mime_type};base64,{}", STANDARD.encode(bytes)),
+        mime_type,
+        path: preview.to_string_lossy().into_owned(),
+    })
+}
+
+#[tauri::command]
+async fn local_artwork(
+    path: String,
+    dir: String,
+    force_refresh: bool,
+    app: tauri::AppHandle,
+) -> Result<ArtworkPreview, String> {
+    run_blocking(move || {
+        let file = selected_local_file(&path, &dir)?;
+        let out_dir = local_artwork_cache_dir(&file)?;
+        if force_refresh {
+            let _ = std::fs::remove_dir_all(&out_dir);
+        }
+        let result = (|| {
+            if let Ok(preview) = cache_file_in_dir(&out_dir, "artwork") {
+                return allow_artwork_preview(&app, &preview);
+            }
+            std::fs::create_dir_all(&out_dir).map_err(|e| format!("create artwork cache: {e}"))?;
+            let out_arg = out_dir.to_string_lossy().into_owned();
+            let file_arg = file.to_string_lossy().into_owned();
+            run_cli_unlocked(&["artwork-extract", &file_arg, "--out", &out_arg])?;
+            let preview = cache_file_in_dir(&out_dir, "artwork")?;
+            allow_artwork_preview(&app, &preview)
+        })();
+        result
+    })
+    .await
+}
+
+#[tauri::command]
+async fn phone_artwork(
+    path: String,
+    force_refresh: bool,
+    app: tauri::AppHandle,
+) -> Result<ArtworkPreview, String> {
+    run_blocking(move || {
+        let out_dir = phone_artwork_cache_dir(&path)?;
+        if force_refresh {
+            let _ = std::fs::remove_dir_all(&out_dir);
+        }
+        let result = (|| {
+            if let Ok(preview) = cache_file_in_dir(&out_dir, "phone artwork") {
+                return allow_artwork_preview(&app, &preview);
+            }
+            std::fs::create_dir_all(&out_dir)
+                .map_err(|e| format!("create phone artwork cache: {e}"))?;
+            let out_arg = out_dir.to_string_lossy().into_owned();
+            run_cli(&["artwork-export", "--path", &path, "--out", &out_arg])?;
+            let preview = cache_file_in_dir(&out_dir, "phone artwork")?;
+            allow_artwork_preview(&app, &preview)
+        })();
+        result
+    })
+    .await
+}
+
 #[tauri::command]
 async fn trash_local(path: String, dir: String) -> Result<String, String> {
     run_blocking(move || {
@@ -1468,6 +1623,17 @@ async fn playlists_list() -> Result<String, String> {
 #[tauri::command]
 async fn playlist_create(name: String) -> Result<String, String> {
     run_cli_async(vec!["playlist".into(), name]).await
+}
+
+#[tauri::command]
+async fn playlist_rename(old_name: String, new_name: String) -> Result<String, String> {
+    run_cli_async(vec![
+        "playlist".into(),
+        old_name,
+        "--rename".into(),
+        new_name,
+    ])
+    .await
 }
 
 #[tauri::command]
@@ -2416,6 +2582,8 @@ pub fn run() {
             phone_audio,
             phone_audio_cleanup,
             phone_audio_bytes,
+            local_artwork,
+            phone_artwork,
             trash_local,
             trash_local_photos,
             music_list_tsv,
@@ -2427,6 +2595,7 @@ pub fn run() {
             playlist_pids,
             playlists_list,
             playlist_create,
+            playlist_rename,
             playlist_remove_pids,
             playlist_delete,
             sync_preview,

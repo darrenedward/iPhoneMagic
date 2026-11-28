@@ -17,10 +17,10 @@ mod tags;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
-/// Linux <-> iPhone transfer tool (Xilisoft iPhone Magic mechanism port).
+/// Linux <-> iPhone transfer tool.
 ///
 /// Transport: usbmuxd -> lockdown -> AFC (libimobiledevice-compatible).
-/// Library writes: itlp hash-bag scheme per ../ANALYSIS.md.
+/// Library writes: the device-compatible itlp hash-bag scheme.
 #[derive(Parser)]
 #[command(name = "iphonemagic", version)]
 struct Cli {
@@ -79,7 +79,7 @@ enum Cmd {
     /// List all songs in the phone's library.
     /// List tracks in the phone's library.
     List {
-        /// Tab-separated output: pid, artist, title, album, genre, cloud, playlists
+        /// Tab-separated output: pid, artist, title, album, genre, cloud, playlists, artwork path
         #[arg(long)]
         tsv: bool,
     },
@@ -159,7 +159,7 @@ enum Cmd {
         #[arg(long)]
         thunderbird: Option<PathBuf>,
     },
-    /// Probe the live com.apple.mobilesync contacts sync service (Xilisoft mechanism).
+    /// Probe the live com.apple.mobilesync contacts sync service.
     ContactsProbe {
         /// Computer data-class version to claim (default: try 106, 3, 4, 2, 1).
         #[arg(long)]
@@ -217,6 +217,9 @@ enum Cmd {
         /// Comma-separated item pids to remove from this playlist
         #[arg(long)]
         remove_pids: Option<String>,
+        /// Rename this playlist without changing its songs.
+        #[arg(long)]
+        rename: Option<String>,
         /// Delete this playlist (songs stay on the phone)
         #[arg(long)]
         delete: bool,
@@ -234,7 +237,7 @@ enum Cmd {
         /// Write a repaired DB copy next to the input (with .repaired suffix)
         #[arg(long)]
         apply: bool,
-        /// base_location_id to assign (Xilisoft-style custom folder)
+        /// base_location_id to assign for custom library folders
         #[arg(long, default_value_t = 9001)]
         base_location_id: i64,
     },
@@ -253,6 +256,23 @@ enum Cmd {
         /// Include an embedded-artwork status column and summary.
         #[arg(long)]
         artwork: bool,
+    },
+    /// Extract embedded artwork from one local media file for a UI preview.
+    ArtworkExtract {
+        /// Media file containing embedded artwork.
+        file: PathBuf,
+        /// Directory where the extracted image is written.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Download one artwork asset from the phone for a UI preview.
+    ArtworkExport {
+        /// Artwork relative path from the phone MediaLibrary database.
+        #[arg(long)]
+        path: String,
+        /// Directory where the downloaded image is written.
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Find and embed missing artwork for a local music folder.
     Artwork {
@@ -285,9 +305,32 @@ fn img_ext(data: &[u8]) -> &'static str {
     match data {
         [0x89, b'P', b'N', b'G', ..] => "png",
         [0xFF, 0xD8, ..] => "jpg",
+        [b'B', b'M', ..] => "bmp",
+        [b'R', b'I', b'F', b'F', .., b'W', b'E', b'B', b'P'] => "webp",
         [b'I', b'I', 0x2A, ..] | [b'M', b'M', 0x00, ..] => "tif",
         _ => "img",
     }
+}
+
+fn safe_artwork_relative_path(relative: &str) -> anyhow::Result<String> {
+    let path = std::path::Path::new(relative);
+    anyhow::ensure!(!path.is_absolute(), "artwork path must be relative");
+    for component in path.components() {
+        anyhow::ensure!(
+            matches!(component, std::path::Component::Normal(_)),
+            "artwork path contains an unsafe component"
+        );
+    }
+    anyhow::ensure!(!relative.trim().is_empty(), "artwork path is empty");
+    Ok(relative.replace('\\', "/"))
+}
+
+fn write_artwork_file(data: &[u8], out: &PathBuf) -> anyhow::Result<PathBuf> {
+    anyhow::ensure!(!data.is_empty(), "artwork image is empty");
+    std::fs::create_dir_all(out)?;
+    let file = out.join(format!("artwork.{}", img_ext(data)));
+    std::fs::write(&file, data)?;
+    Ok(file)
 }
 
 fn parse_bool_text(value: &str) -> Option<bool> {
@@ -834,14 +877,15 @@ async fn main() -> anyhow::Result<()> {
                         .map(|v| v.join("\u{1}"))
                         .unwrap_or_default();
                     format!(
-                        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                         t.item_pid,
                         t.artist,
                         t.title,
                         t.album,
                         t.genre,
                         if t.location.is_empty() { 1 } else { 0 },
-                        pls
+                        pls,
+                        t.artwork_path
                     )
                 } else {
                     let loc = if t.location.is_empty() {
@@ -1149,8 +1193,29 @@ async fn main() -> anyhow::Result<()> {
             queries,
             pids: pids_arg,
             remove_pids,
+            rename,
             delete,
         } => {
+            if let Some(new_name) = rename {
+                anyhow::ensure!(queries.is_empty(), "do not provide track queries when renaming a playlist");
+                anyhow::ensure!(pids_arg.is_none(), "do not provide track ids when renaming a playlist");
+                anyhow::ensure!(remove_pids.is_none(), "do not remove tracks when renaming a playlist");
+                anyhow::ensure!(!delete, "do not delete a playlist while renaming it");
+                let link = device::find_device().await?;
+                let mut afc = device::afc(&link).await?;
+                let mut np = device::notification_proxy(&link).await?;
+                device::post_sync_started(&mut np).await;
+                let work = std::env::temp_dir().join(format!("iphonemagic-{}", std::process::id()));
+                let db = library::pull_db(&mut afc, &work).await?;
+                let conn = rusqlite::Connection::open(&db)?;
+                library::rename_playlist(&conn, &name, &new_name)?;
+                drop(conn);
+                library::push_db(&mut afc, &db).await?;
+                device::post_sync_finished(&mut np).await;
+                println!("renamed playlist {name:?} to {new_name:?}");
+                let _ = std::fs::remove_dir_all(&work);
+                return Ok(());
+            }
             if delete {
                 let link = device::find_device().await?;
                 let mut afc = device::afc(&link).await?;
@@ -1282,6 +1347,34 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 eprintln!("{} file(s)", files.len());
             }
+            Ok(())
+        }
+        Cmd::ArtworkExtract { file, out } => {
+            anyhow::ensure!(file.is_file(), "{} is not a file", file.display());
+            let tags = tags::read_oriented(&file, false);
+            let artwork = tags
+                .artwork
+                .ok_or_else(|| anyhow::anyhow!("media file has no embedded artwork"))?;
+            let output = write_artwork_file(&artwork.data, &out)?;
+            println!("{}", output.display());
+            Ok(())
+        }
+        Cmd::ArtworkExport { path, out } => {
+            let relative = safe_artwork_relative_path(&path)?;
+            let link = device::find_device().await?;
+            let mut afc = device::afc(&link).await?;
+            let remote = format!("{}/{}", library::ARTWORK_ORIGINALS, relative);
+            let mut fd = afc
+                .open(
+                    &remote,
+                    idevice::services::afc::opcode::AfcFopenMode::RdOnly,
+                )
+                .await
+                .map_err(|e| anyhow::anyhow!("open phone artwork {remote}: {e}"))?;
+            let data = fd.read_entire().await?;
+            fd.close().await?;
+            let output = write_artwork_file(&data, &out)?;
+            println!("{}", output.display());
             Ok(())
         }
         Cmd::Artwork { dir, apply } => {

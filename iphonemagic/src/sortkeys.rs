@@ -1,4 +1,4 @@
-//! Apple MediaLibrary sort keys, reverse engineered from the device DB.
+//! Apple MediaLibrary sort keys used by the device database.
 //!
 //! `sort_map` maps each distinct name to:
 //! - `name_order` = (1-based rank in sort_key byte order) << 32 — low 32 bits

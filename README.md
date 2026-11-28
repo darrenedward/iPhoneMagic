@@ -8,7 +8,9 @@
 
 <p align="center">
   <a href="https://github.com/darrenedward/iPhoneMagic/issues">Issues</a> ·
+  <a href="https://github.com/darrenedward/iPhoneMagic/discussions">Discussions</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="branding/README.md">Brand pack</a>
 </p>
 
@@ -22,13 +24,17 @@ problems, and help improve the implementation.
 
 The current implementation is tested on Debian with an iPhone 12 Pro running
 iOS 26.3.1. Other iPhone models, iOS versions, and distributions need
-contributor testing. iPhoneMagic is not affiliated with Apple or Xilisoft.
+contributor testing. iPhoneMagic is not affiliated with Apple.
 
 ## Project status
 
 This is an active pre-1.0 project. The core workflows are usable, but device
 sync code is sensitive to iOS versions and should be tested carefully. Always
 keep a separate backup of important phone data while experimenting.
+
+Download the latest Debian package from [Releases](https://github.com/darrenedward/iPhoneMagic/releases)
+and share reproducible results in [Issues](https://github.com/darrenedward/iPhoneMagic/issues)
+or design and support ideas in [Discussions](https://github.com/darrenedward/iPhoneMagic/discussions).
 
 | Area | Current state |
 |---|---|
@@ -60,15 +66,17 @@ backup product we want iPhoneMagic to provide.
 | [`iphonemagic/`](iphonemagic/) | Rust CLI and device engine for music, photos, contacts, playlists, exports, and database work |
 | [`gui/`](gui/) | Tauri desktop application with Music, Photos, Contacts, and Settings views |
 | [`branding/`](branding/) | App mark, wordmarks, GitHub avatar, social preview, and icon candidates |
-| [`ANALYSIS.md`](ANALYSIS.md) | Public reverse-engineering notes and device-library findings |
-| [`CONTACTS_SYNC_DESIGN.md`](CONTACTS_SYNC_DESIGN.md) | Contact transport, comparison, and safety boundaries |
 
 ## Install the desktop app
 
 Build the Debian package from source, then install the generated package:
 
+Download the latest Debian package from the
+[GitHub Releases page](https://github.com/darrenedward/iPhoneMagic/releases/latest),
+then install it with:
+
 ```sh
-sudo apt install ./gui/src-tauri/target/release/bundle/deb/iPhoneMagic_0.1.0_amd64.deb
+sudo apt install ./iPhoneMagic_0.1.1_amd64.deb
 ```
 
 Runtime dependencies on Debian/Ubuntu/Kali include:
@@ -98,7 +106,7 @@ and retry:
 
 ```sh
 sudo apt update
-sudo apt install ./gui/src-tauri/target/release/bundle/deb/iPhoneMagic_0.1.0_amd64.deb
+sudo apt install ./iPhoneMagic_0.1.1_amd64.deb
 ```
 
 If the application opens but cannot see the iPhone, check that `usbmuxd` is
@@ -171,9 +179,8 @@ detects Thunderbird profiles through portable XDG paths and imports
 `abook.sqlite` read-only. Mailcraft is detected when present; use its vCard or
 Outlook CSV export rather than modifying its private mailbox file.
 
-See [`CONTACTS_SYNC_DESIGN.md`](CONTACTS_SYNC_DESIGN.md) and
-[`CONTACTS_TODO.md`](CONTACTS_TODO.md) for the contact provider and sync
-boundaries.
+See [`CONTACTS_TODO.md`](CONTACTS_TODO.md) for the remaining contact-provider
+and sync work.
 
 ## Contributing
 
@@ -194,9 +201,8 @@ operation. Contact merging and phone-side deletion are review-oriented rather
 than silent. Nevertheless, this is device-management software: test with
 non-critical data and maintain an independent backup.
 
-## Reverse-engineering notes and branding
+## Branding
 
-The protocol and database notes are collected in [`ANALYSIS.md`](ANALYSIS.md).
 The reusable logo, wordmarks, app mark, GitHub avatar, and 1280 × 640 social
 preview are in [`branding/`](branding/); see the [brand pack guide](branding/README.md)
 for palette, variants, and clear-space guidance.

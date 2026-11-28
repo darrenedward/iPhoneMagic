@@ -137,6 +137,10 @@
               <div class="phone-head-actions">
                 <span class="hint" id="phone-count"></span>
                 <span class="hint" id="phone-sel">no selection</span>
+                <div class="music-view-controls" role="group" aria-label="Phone music view">
+                  <button class="music-view-button" id="phone-artwork-view" type="button">Artwork</button>
+                  <button class="music-view-button" id="phone-details-view" type="button">Details</button>
+                </div>
                 <button class="ghost" id="phone-refresh" title="Refresh the music library from the phone">Refresh</button>
                 <button class="ghost" id="phone-save" disabled>Save to computer…</button>
                 <button class="danger" id="phone-remove" disabled>Delete from phone</button>
@@ -158,9 +162,10 @@
                   <th class="sortable" data-phone-sort="album" aria-sort="none"><button class="th-sort" type="button">Album <span class="sort-indicator" aria-hidden="true"></span></button></th>
                   <th class="sortable" data-phone-sort="genre" aria-sort="none"><button class="th-sort" type="button">Genre <span class="sort-indicator" aria-hidden="true"></span></button></th>
                   <th class="c-pl sortable" data-phone-sort="playlists" aria-sort="none"><button class="th-sort" type="button">In playlists <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="c-artwork" id="phone-artwork-heading">Artwork</th>
                 </tr></thead>
                 <tbody id="phone-rows">
-                  <tr><td colspan="8" class="hint">press Refresh to load the phone library</td></tr>
+                  <tr><td colspan="9" class="hint">press Refresh to load the phone library</td></tr>
                 </tbody>
               </table>
             </div>
@@ -214,6 +219,10 @@
             <div class="row" style="margin-bottom:10px">
               <h2 style="margin:0;flex:1">Local library</h2>
               <span class="hint" id="local-count"></span>
+              <div class="music-view-controls" role="group" aria-label="Local music view">
+                <button class="music-view-button" id="local-artwork-view" type="button">Artwork</button>
+                <button class="music-view-button" id="local-details-view" type="button">Details</button>
+              </div>
               <button class="ghost filter-clear" id="local-genre-clear" hidden type="button"></button>
               <span class="hint" id="local-sel">no selection</span>
             </div>
@@ -226,7 +235,7 @@
                   <th class="sortable" data-local-sort="artist" aria-sort="ascending"><button class="th-sort" type="button">Artist <span class="sort-indicator" aria-hidden="true">▲</span></button></th>
                   <th class="sortable" data-local-sort="album" aria-sort="none"><button class="th-sort" type="button">Album <span class="sort-indicator" aria-hidden="true"></span></button></th>
                   <th class="sortable" data-local-sort="genre" aria-sort="none"><button class="th-sort" type="button">Genre <span class="sort-indicator" aria-hidden="true"></span></button></th>
-                  <th class="sortable" data-local-sort="artwork" aria-sort="none"><button class="th-sort" type="button">Artwork <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="sortable c-artwork" id="local-artwork-heading" data-local-sort="artwork" aria-sort="none"><button class="th-sort" type="button">Artwork <span class="sort-indicator" aria-hidden="true"></span></button></th>
                 </tr></thead>
                 <tbody id="local-rows">
                   <tr><td colspan="8" class="hint">choose a music folder to start the artwork audit</td></tr>

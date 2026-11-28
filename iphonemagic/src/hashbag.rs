@@ -1,8 +1,7 @@
 //! iTunes Library.itlp hash-bag construction.
 //!
-//! Ported from the decompilation of Xilisoft ipodmanager.exe
-//! (`IPhoneSqlite::MakeHashedSqliteDB` @ 0x7b4640, header builder
-//! `FUN_0077ef80`, SHA-1 wrapper `FUN_00823870`). See ../ANALYSIS.md.
+//! Constructs the device-compatible hash-bag sidecar required for library
+//! database writes.
 
 use anyhow::{ensure, Result};
 use sha1::{Digest, Sha1};
@@ -54,8 +53,8 @@ fn sha1(data: &[u8]) -> [u8; 20] {
 /// ```
 ///
 /// `hdr_len` is the header selector byte interpreted as total header size:
-/// 'M' (0x4D) = 77 bytes, 'B' (0x42) = 66 bytes, matching the decompiled
-/// `local_1fc` arithmetic (`out[hdr-20]`, `memcpy(out, &hdr, hdr-20)`).
+/// 'M' (0x4D) = 77 bytes and 'B' (0x42) = 66 bytes. The final digest occupies
+/// the final 20 bytes of the selected header.
 pub fn build_hash_bag(file: &[u8], hdr_len: usize, firewire_guid: [u8; 8]) -> Vec<u8> {
     let nblocks = file.len() / 1024;
     let mut out = vec![0u8; hdr_len + nblocks * 20];

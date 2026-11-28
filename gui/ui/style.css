@@ -208,6 +208,10 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: radi
 .phone-workspace-copy .hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone-head-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; max-width: 68%; }
 .phone-head-actions .hint { white-space: nowrap; }
+.music-view-controls { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.music-view-button { min-height: 30px; padding: 5px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
+.music-view-button:hover { color: var(--ink); background: var(--widget-hi); }
+.music-view-button.active { background: var(--surface); color: var(--blue); box-shadow: var(--shadow-sm); font-weight: 600; }
 .phone-selection-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 10px 22px;
                        border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #fbfdff; }
 .phone-selection-bar .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -410,6 +414,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: radi
 .sort-indicator { color: var(--blue); font-size: 9px; }
 .c-num { width: 40px; color: var(--muted); text-align: right; }
 .c-play { width: 58px; }
+.c-artwork { width: 68px; }
 .c-alb { color: var(--muted); }
 .c-genre { color: var(--muted); max-width: 180px; }
 .genre-filter { border: 0; background: transparent; color: var(--blue); padding: 2px 5px; border-radius: 5px;
@@ -420,6 +425,14 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: radi
 .badge { background: var(--widget); border-radius: 999px; font-size: 10.5px; padding: 2px 8px; color: var(--muted); }
 .badge.art-present { background: rgba(36,170,153,.12); color: #168b7d; }
 .badge.art-missing { background: rgba(210,95,105,.12); color: #b14b56; }
+.music-art-thumb { width: 48px; height: 48px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line);
+                   border-radius: 8px; background: var(--widget); color: var(--muted); font-size: 9px; line-height: 1.15; text-align: center; }
+.music-art-thumb img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.music-art-thumb.loading::after { content: ''; width: 13px; height: 13px; border: 2px solid rgba(83,109,255,.2);
+                                   border-top-color: var(--blue); border-radius: 50%; animation: r .8s linear infinite; }
+.music-art-thumb.missing { border-style: dashed; }
+.music-art-thumb.failed { color: var(--err); border-color: rgba(201,87,99,.35); }
+.music-art-thumb svg { width: 18px; height: 18px; color: var(--muted); stroke-width: 1.7; }
 .artwork-progress { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
 .artwork-progress-head { justify-content: space-between; margin-bottom: 8px; }
 .artwork-progress-head strong { font-size: 13px; font-weight: 600; }
@@ -468,6 +481,10 @@ audio { display: none; }
         flex: none; background: none; border: none; border-radius: 50%; color: var(--muted); font-size: 15px;
         line-height: 1; cursor: pointer; padding: 0; }
 .pl-x:hover { background: var(--err); color: #fff; }
+.pl-edit { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+           flex: none; background: none; border: none; border-radius: 50%; color: var(--muted); cursor: pointer; padding: 0; }
+.pl-edit:hover { background: var(--widget); color: var(--blue); }
+.pl-edit svg { width: 13px; height: 13px; stroke-width: 1.8; }
 .pl-x .spin, .mini-x .spin { width: 10px; height: 10px; margin: 0; border-color: rgba(25,39,58,.3); border-top-color: var(--ink); }
 
 /* membership chips in the track table */
@@ -479,6 +496,11 @@ audio { display: none; }
 .mini-x { border: none; background: none; color: var(--muted); border-radius: 50%; width: 16px; height: 16px;
           line-height: 1; font-size: 12px; cursor: pointer; padding: 0; flex: none; }
 .mini-x:hover { background: var(--err); color: #fff; }
+.playlist-picker { display: inline-flex; align-items: center; gap: 6px; max-width: 230px; border: 1px solid transparent;
+                  border-radius: 7px; padding: 4px 7px; background: transparent; color: var(--blue); font: inherit;
+                  font-size: 11.5px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playlist-picker::after { content: '▾'; color: var(--muted); flex: none; }
+.playlist-picker:hover, .playlist-picker:focus-visible { background: var(--widget-hi); border-color: var(--line); }
 
 /* add-to-playlist dropdown */
 .menu { position: fixed; z-index: 50; background: var(--surface); border: 1px solid var(--line);
@@ -493,6 +515,9 @@ audio { display: none; }
 .menu .mhint { padding: 8px 10px; font-size: 12px; color: var(--muted); }
 .menu .msep { height: 1px; background: var(--line); margin: 5px 4px; }
 .menu .mi.new { color: var(--blue); font-weight: 600; }
+.menu .mi .menu-check { width: 15px; height: 15px; flex: none; color: var(--teal); stroke-width: 1.8; }
+.menu .mi .menu-check:empty { display: block; }
+.playlist-menu { min-width: 250px; }
 
 /* modal dialog */
 .dlg-back { position: fixed; inset: 0; z-index: 100; background: rgba(25,39,58,.34);

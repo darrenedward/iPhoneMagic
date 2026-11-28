@@ -25,3 +25,21 @@ gui/prototype-playlist/
 .env
 .env.*
 !.env.example
+
+# Private reverse-engineering and reference material. Keep these outside the
+# public repository; they may remain in a developer's local workspace.
+/ANALYSIS.md
+/CONTACTS_SYNC_DESIGN.md
+/installer-contents/
+/ghidra-checkpoints/
+/device-snapshot/
+/evidence/
+/private-research/
+*.snapshot
+*.i64
+*.idb
+*.gpr
+*.pdb
+*decomp*
+*decompiled*
+*xilisoft*

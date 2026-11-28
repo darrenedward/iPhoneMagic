@@ -26,17 +26,182 @@ let audioLoadInProgress = false;
 let audioSourceToken = 0;
 let localSortKey = 'artist';
 let localSortDirection = 'asc';
+const musicViews = {
+  phone: loadMusicView('phone'),
+  local: loadMusicView('local'),
+};
+const musicArtworkCache = new Map();
+let musicArtworkObserver = null;
+const musicArtworkLoading = new Set();
+const musicArtworkRefreshPending = {
+  phone: new Set(),
+  local: new Set(),
+};
+
+function markMusicArtworkRefresh(source) {
+  for (const key of musicArtworkCache.keys()) {
+    if (key.startsWith(source + ':')) musicArtworkCache.delete(key);
+  }
+  musicArtworkRefreshPending[source].clear();
+}
+
+function loadMusicView(kind) {
+  try {
+    const saved = JSON.parse(localStorage.getItem('iphonemagic-music-view-' + kind) || 'null');
+    return { mode: saved?.mode === 'details' ? 'details' : 'artwork' };
+  } catch {
+    return { mode: 'artwork' };
+  }
+}
+
+function updateMusicViewControls(kind) {
+  const view = musicViews[kind];
+  const artwork = $(kind + '-artwork-view');
+  const details = $(kind + '-details-view');
+  artwork.classList.toggle('active', view.mode === 'artwork');
+  details.classList.toggle('active', view.mode === 'details');
+  artwork.setAttribute('aria-pressed', String(view.mode === 'artwork'));
+  details.setAttribute('aria-pressed', String(view.mode === 'details'));
+}
+
+function setMusicView(kind, mode) {
+  musicViews[kind].mode = mode;
+  try { localStorage.setItem('iphonemagic-music-view-' + kind, JSON.stringify(musicViews[kind])); } catch { /* optional preference */ }
+  if (kind === 'phone') renderPhone();
+  else renderLocal();
+}
+
+function artworkStatus(track, source) {
+  return source === 'phone'
+    ? (track.artworkPath ? 'present' : 'missing')
+    : (track.artwork === 'present' ? 'present' : 'missing');
+}
+
+function artworkIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', 'icons.svg#icon-music');
+  svg.append(use);
+  return svg;
+}
+
+function musicArtworkCell(track, source) {
+  const td = el('td', 'c-artwork');
+  const status = artworkStatus(track, source);
+  if (musicViews[source].mode === 'details') {
+    td.append(el('span', 'badge art-' + status, status === 'present' ? 'present' : 'missing'));
+    return td;
+  }
+  const thumb = el('div', 'music-art-thumb');
+  thumb.setAttribute('role', 'img');
+  thumb.setAttribute('aria-label', status === 'present'
+    ? (track.artist || 'Unknown artist') + ' — ' + (track.title || 'Untitled') + ' artwork'
+    : 'Artwork missing');
+  if (status !== 'present') {
+    thumb.classList.add('missing');
+    thumb.append(artworkIcon(), el('span', null, 'Missing'));
+    td.append(thumb);
+    return td;
+  }
+  thumb.classList.add('loading');
+  thumb.dataset.artworkSource = source;
+  thumb.dataset.artworkKey = source === 'phone' ? track.artworkPath : track.path;
+  thumb.dataset.artworkTitle = [track.artist, track.title].filter(Boolean).join(' — ') || 'Artwork';
+  thumb.append(el('span', null, 'Loading…'));
+  td.append(thumb);
+  return td;
+}
+
+function bindMusicArtworkCells() {
+  if (musicArtworkObserver) musicArtworkObserver.disconnect();
+  musicArtworkObserver = null;
+  const cells = [...document.querySelectorAll('.music-art-thumb[data-artwork-source]')];
+  if (!cells.length) return;
+  const load = (cell) => { void loadMusicArtwork(cell); };
+  if (!('IntersectionObserver' in window)) {
+    cells.forEach(load);
+    return;
+  }
+  musicArtworkObserver = new IntersectionObserver((entries, observer) => {
+    entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+      observer.unobserve(entry.target);
+      load(entry.target);
+    });
+  }, { rootMargin: '160px' });
+  cells.forEach((cell) => musicArtworkObserver.observe(cell));
+}
+
+async function loadMusicArtwork(thumb) {
+  if (!thumb.isConnected || musicArtworkLoading.has(thumb)) return;
+  const source = thumb.dataset.artworkSource;
+  const key = thumb.dataset.artworkKey;
+  const cacheKey = source + ':' + key;
+  musicArtworkLoading.add(thumb);
+  try {
+    let preview = musicArtworkCache.get(cacheKey);
+    if (!preview) {
+      const forceRefresh = !musicArtworkRefreshPending[source].has(key);
+      musicArtworkRefreshPending[source].add(key);
+      preview = await core.invoke(
+        source === 'phone' ? 'phone_artwork' : 'local_artwork',
+        source === 'phone'
+          ? { path: key, forceRefresh }
+          : { path: key, dir: musicFolder, forceRefresh }
+      );
+    }
+    musicArtworkCache.set(cacheKey, preview);
+    if (!thumb.isConnected) return;
+    const img = document.createElement('img');
+    img.alt = thumb.dataset.artworkTitle + ' artwork';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.style.opacity = '0';
+    // Attach the image before assigning src. WebKit may not start loading a
+    // detached image, which would leave the cell showing “Loading…” forever.
+    thumb.textContent = '';
+    thumb.append(img);
+    img.onload = () => {
+      img.style.opacity = '1';
+      thumb.classList.remove('loading', 'failed');
+    };
+    img.onerror = () => {
+      img.remove();
+      thumb.textContent = 'Unavailable';
+      thumb.classList.remove('loading');
+      thumb.classList.add('failed');
+      thumb.title = 'Artwork could not be loaded.';
+    };
+    // Prefer the self-contained preview returned by Rust. The cache path is
+    // retained as a fallback for older packaged backends during an upgrade.
+    img.src = preview.dataUrl || core.convertFileSrc(preview.path);
+  } catch (error) {
+    if (!thumb.isConnected) return;
+    thumb.textContent = 'Unavailable';
+    thumb.classList.remove('loading');
+    thumb.classList.add('failed');
+    thumb.title = String(error);
+  } finally {
+    musicArtworkLoading.delete(thumb);
+  }
+}
+
+$('phone-artwork-view').onclick = () => setMusicView('phone', 'artwork');
+$('phone-details-view').onclick = () => setMusicView('phone', 'details');
+$('local-artwork-view').onclick = () => setMusicView('local', 'artwork');
+$('local-details-view').onclick = () => setMusicView('local', 'details');
 
 /* ---------- phone library ---------- */
 
 async function refreshPhone() {
   if (phoneRefreshInProgress) return;
   phoneRefreshInProgress = true;
+  markMusicArtworkRefresh('phone');
   try {
     const tsv = await core.invoke('music_list_tsv');
     phoneTracks = stdoutOnly(tsv).trim().split('\n').filter(Boolean).map((l) => {
-      const [pid, artist, title, album, genre, cloud, pls] = l.split('\t');
-      return { pid, artist, title, album, genre, cloud: cloud === '1', plists: pls ? pls.split('\u{1}') : [] };
+      const [pid, artist, title, album, genre, cloud, pls, artworkPath] = l.split('\t');
+      return { pid, artist, title, album, genre, cloud: cloud === '1', plists: pls ? pls.split('\u{1}') : [], artworkPath: artworkPath || '' };
     });
     phoneSel.clear();
     phoneLoaded = true;
@@ -61,7 +226,7 @@ async function refreshPlaylists() {
   renderPhone();
 }
 
-function plRow(label, count, on, onclick, ondelete) {
+function plRow(label, count, on, onclick, ondelete, onrename) {
   const row = el('div', 'pl-row' + (on ? ' on' : ''));
   const main = el('button', 'pl-main');
   main.type = 'button';
@@ -69,6 +234,23 @@ function plRow(label, count, on, onclick, ondelete) {
   main.append(el('span', 'pl-count', String(count)));
   main.onclick = onclick;
   row.append(main);
+  if (onrename) {
+    const edit = el('button', 'pl-edit');
+    edit.type = 'button';
+    edit.title = `Rename playlist "${label}"`;
+    edit.setAttribute('aria-label', `Rename playlist "${label}"`);
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', 'icons.svg#icon-edit');
+    icon.append(use);
+    edit.append(icon);
+    edit.onclick = (event) => {
+      event.stopPropagation();
+      onrename(event.currentTarget);
+    };
+    row.append(edit);
+  }
   if (ondelete) {
     const x = el('button', 'pl-x', '×');
     x.type = 'button';
@@ -109,6 +291,22 @@ async function deletePlaylist(name, button) {
   }
 }
 
+async function renamePlaylist(oldName, button) {
+  const newName = await askPlaylistName({
+    title: 'Rename playlist',
+    action: 'Rename',
+    initialValue: oldName,
+  });
+  if (!newName || newName === oldName) return;
+  await busy(button, async () => {
+    const out = await core.invoke('playlist_rename', { oldName, newName });
+    if (phoneView === oldName) phoneView = newName;
+    log($('mu-out'), out);
+    toast(`Renamed playlist “${oldName}” to “${newName}”.`);
+    await refreshPhone();
+  }, { label: 'Renaming playlist' });
+}
+
 function renderPlistNav() {
   const nav = $('plist-nav');
   nav.textContent = '';
@@ -129,7 +327,7 @@ function renderPlistNav() {
       phoneSel.clear();
       renderPlistNav();
       renderPhone();
-    }, (button) => deletePlaylist(p.name, button));
+    }, (button) => deletePlaylist(p.name, button), (button) => renamePlaylist(p.name, button));
     row.dataset.pl = p.name; // drop target for playlist-drag.js
     nav.append(row);
   });
@@ -176,7 +374,7 @@ function renderPhone() {
   if (!phoneTracks.length) {
     const tr = el('tr');
     const td = el('td', 'hint', 'no music in the phone library');
-    td.colSpan = 8;
+    td.colSpan = 9;
     tr.append(td);
     body.append(tr);
   } else if (!visible.length) {
@@ -185,7 +383,7 @@ function renderPhone() {
       ? `no songs match “${phoneSearch}”`
       : `no songs in "${phoneView}" yet — go to All songs, tick some, then Add to playlist`;
     const td = el('td', 'hint', message);
-    td.colSpan = 8;
+    td.colSpan = 9;
     tr.append(td);
     body.append(tr);
   } else {
@@ -222,17 +420,18 @@ function renderPhone() {
       const genreTd = el('td', 'c-genre');
       genreTd.append(t.genre ? genreFilterButton(t.genre, setPhoneGenreFilter) : el('span', 'hint', '—'));
       const plTd = el('td', 'c-pl');
-      if (!t.plists.length) plTd.append(el('span', 'hint', '—'));
-      t.plists.forEach((name) => {
-        const chip = el('span', 'mini-chip');
-        chip.append(el('span', null, name));
-        const x = el('button', 'mini-x', '×');
-        x.type = 'button';
-        x.title = `Remove from ${name}`;
-        x.onclick = (event) => removeFromPlaylist(t.pid, name, t.title, event.currentTarget);
-        chip.append(x);
-        plTd.append(chip);
-      });
+      const playlistButton = el('button', 'playlist-picker', t.plists.length
+        ? t.plists.join(', ')
+        : 'Choose playlist');
+      playlistButton.type = 'button';
+      playlistButton.title = t.plists.length
+        ? `Edit playlists for ${t.title}`
+        : `Choose a playlist for ${t.title}`;
+      playlistButton.onclick = (event) => {
+        event.stopPropagation();
+        openTrackPlaylistMenu(playlistButton, t);
+      };
+      plTd.append(playlistButton);
       tr.append(
         checkTd,
         el('td', 'c-num', String(i + 1)),
@@ -241,7 +440,8 @@ function renderPhone() {
         el('td', null, t.artist),
         el('td', 'c-alb', t.album),
         genreTd,
-        plTd
+        plTd,
+        musicArtworkCell(t, 'phone')
       );
       body.append(tr);
     });
@@ -249,6 +449,8 @@ function renderPhone() {
   $('phone-count').textContent = `${visible.length} song(s)`;
   phoneSelInfo();
   syncPhoneSortHeaders();
+  updateMusicViewControls('phone');
+  bindMusicArtworkCells();
 }
 
 function phoneSortValue(track, key) {
@@ -371,6 +573,66 @@ function openPlaylistMenu(anchor, onPick) {
   document.addEventListener('mousedown', menuCloser);
 }
 
+function menuCheckIcon(checked) {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.classList.add('menu-check');
+  icon.setAttribute('aria-hidden', 'true');
+  if (checked) {
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', 'icons.svg#icon-check');
+    icon.append(use);
+  }
+  return icon;
+}
+
+function openTrackPlaylistMenu(anchor, track) {
+  closeMenus();
+  const menu = el('div', 'menu playlist-menu');
+  menu.append(el('div', 'mhint', `Playlists for ${track.title}`));
+  playlists.forEach((playlist) => {
+    const selected = track.plists.includes(playlist.name);
+    const item = el('button', 'mi');
+    item.type = 'button';
+    item.setAttribute('aria-pressed', String(selected));
+    item.append(menuCheckIcon(selected), el('span', null, playlist.name), el('span', 'mcount', String(playlist.count)));
+    item.onclick = () => {
+      closeMenus();
+      void busy(anchor, async () => {
+        const command = selected ? 'playlist_remove_pids' : 'playlist_pids';
+        const out = await core.invoke(command, { name: playlist.name, pids: [track.pid] });
+        log($('mu-out'), out);
+        toast(selected
+          ? `Removed “${track.title}” from “${playlist.name}”.`
+          : `Added “${track.title}” to “${playlist.name}”.`);
+        await refreshPhone();
+      }, { label: selected ? 'Removing from playlist' : 'Adding to playlist' });
+    };
+    menu.append(item);
+  });
+  if (!playlists.length) menu.append(el('div', 'mhint', 'No playlists yet — create one below.'));
+  const newItem = el('button', 'mi new');
+  newItem.type = 'button';
+  newItem.append(el('span', 'menu-check'), el('span', null, '+ Create playlist and add song'));
+  newItem.onclick = async () => {
+    closeMenus();
+    const name = await askPlaylistName();
+    if (!name) return;
+    await busy(anchor, async () => {
+      const out = await core.invoke('playlist_pids', { name, pids: [track.pid] });
+      log($('mu-out'), out);
+      toast(`Created “${name}” and added “${track.title}”.`);
+      await refreshPhone();
+    }, { label: 'Creating playlist' });
+  };
+  menu.append(el('div', 'msep'), newItem);
+  document.body.append(menu);
+  const r = anchor.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 12)) + 'px';
+  menu.style.top = (r.bottom + 6) + 'px';
+  menuCloser = (ev) => { if (!menu.contains(ev.target)) closeMenus(); };
+  document.addEventListener('mousedown', menuCloser);
+}
+
 /* ---------- playlist-name dialog ---------- */
 
 let dialogCancel = null;
@@ -379,7 +641,10 @@ function closeDialog() {
   if (dialogCancel) dialogCancel();
 }
 
-function askPlaylistName() {
+function askPlaylistName(options = {}) {
+  const title = options.title || 'New playlist';
+  const action = options.action || 'Create';
+  const initialValue = options.initialValue || '';
   return new Promise((resolve) => {
     closeDialog();
     const back = el('div', 'dlg-back');
@@ -390,11 +655,11 @@ function askPlaylistName() {
     input.maxLength = 80;
     const cancel = el('button', 'ghost', 'Cancel');
     cancel.type = 'button';
-    const create = el('button', 'act', 'Create');
+    const create = el('button', 'act', action);
     create.type = 'button';
     const rowEl = el('div', 'row dlg-row');
     rowEl.append(cancel, create);
-    card.append(el('h2', null, 'New playlist'), input, rowEl);
+    card.append(el('h2', null, title), input, rowEl);
     back.append(card);
     const done = (val) => {
       back.remove();
@@ -412,7 +677,9 @@ function askPlaylistName() {
     document.addEventListener('keydown', onKey);
     dialogCancel = () => done(null);
     document.body.append(back);
+    input.value = initialValue;
     input.focus();
+    input.select();
   });
 }
 
@@ -604,6 +871,7 @@ async function refreshLocal() {
     log($('local-out'), 'No music folder set — choose one in Settings first.', true);
     return;
   }
+  markMusicArtworkRefresh('local');
   const tsv = await core.invoke('local_list', { dir: musicFolder });
   localTracks = stdoutOnly(tsv).trim().split('\n').filter(Boolean).map((l) => {
     const [path, artist, title, album, genre, artwork] = l.split('\t');
@@ -674,12 +942,8 @@ function renderLocal() {
         }
       };
       playTd.append(play);
-      const artTd = el('td');
-      const art = el('span', 'badge ' + (t.artwork === 'present' ? 'art-present' : 'art-missing'),
-        t.artwork === 'present' ? 'present' : 'missing');
       const genreTd = el('td', 'c-genre');
       genreTd.append(t.genre ? genreFilterButton(t.genre, setLocalGenreFilter) : el('span', 'hint', '—'));
-      artTd.append(art);
       tr.append(
         checkTd,
         el('td', 'c-num', String(i + 1)),
@@ -688,7 +952,7 @@ function renderLocal() {
         el('td', null, t.artist),
         el('td', 'c-alb', t.album),
         genreTd,
-        artTd
+        musicArtworkCell(t, 'local')
       );
       body.append(tr);
     });
@@ -706,6 +970,8 @@ function renderLocal() {
     : (missing ? `Find artwork for ${missing} local file(s)` : 'All local files have artwork.');
   localSelInfo(visible.length);
   syncLocalSortHeaders();
+  updateMusicViewControls('local');
+  bindMusicArtworkCells();
 }
 
 function localSortValue(track, key) {
