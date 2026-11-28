@@ -203,6 +203,8 @@ for palette, variants, and clear-space guidance.
 
 ## License
 
-The repository is public while the project is being prepared for its first
-stable release. Licensing and release-policy decisions will be documented here
-before the stable release.
+Copyright 2026 iPhoneMagic contributors.
+
+iPhoneMagic is licensed under the [Apache License, Version 2.0](LICENSE).
+Contributions intentionally submitted for inclusion in the project are made
+available under the same license unless explicitly stated otherwise.
