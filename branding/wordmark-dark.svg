@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 80" role="img" aria-labelledby="title">
+  <title id="title">iPhoneMagic</title>
+  <defs><linearGradient id="wordmark-dark-gradient" x1="8" y1="4" x2="52" y2="59" gradientUnits="userSpaceOnUse"><stop stop-color="#68E4D0"/><stop offset="1" stop-color="#6278FF"/></linearGradient></defs>
+  <rect x="8" y="8" width="44" height="64" rx="13" fill="url(#wordmark-dark-gradient)"/>
+  <rect x="14" y="14" width="32" height="48" rx="9" fill="#0C1A30"/>
+  <circle cx="30" cy="66" r="2.2" fill="#D8E5FF"/>
+  <path d="M19 40c3.7-4.3 8-4.3 11.7 0s8 4.3 11.7 0" fill="none" stroke="#68E4D0" stroke-width="3" stroke-linecap="round"/>
+  <path d="m57 11 2.7 7.2 7.2 2.7-7.2 2.7-2.7 7.2-2.7-7.2-7.2-2.7 7.2-2.7z" fill="#F7CA73"/>
+  <text x="84" y="51" fill="#F8FBFF" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="32" font-weight="700" letter-spacing="-1.2">iPhoneMagic</text>
+</svg>

@@ -1,0 +1,20 @@
+[package]
+name = "iphonemagic"
+version = "0.1.0"
+edition = "2021"
+description = "Linux <-> iPhone music/contacts transfer (Xilisoft-mechanism port)"
+
+[dependencies]
+sha1 = "0.10"
+hex = "0.4"
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+id3 = "1.17.4"
+rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
+idevice = { version = "0.1.68", features = ["afc", "core_device_proxy", "mobilebackup2", "notification_proxy", "rsd", "screenshotr", "tunnel_tcp_stack", "usbmuxd"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "time"] }
+mp4ameta = "0.13.0"
+plist = "1.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }

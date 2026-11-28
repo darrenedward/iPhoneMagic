@@ -1,0 +1,27 @@
+target/
+gui/node_modules/
+gui/src-tauri/target/
+gui/src-tauri/gen/
+gui/src-tauri/binaries/
+gui/appicon.png
+ghidra-checkpoints/
+installer-contents/
+evidence/
+*.snapshot
+device-snapshot/
+iphonemagic-photos-work/
+gui/prototype-playlist/
+
+# Local phone/database exports and SQLite sidecars.
+*.db
+*.sqlite
+*.sqlite3
+*.sqlitedb
+*-wal
+*-shm
+*.log
+
+# Local environment files.
+.env
+.env.*
+!.env.example

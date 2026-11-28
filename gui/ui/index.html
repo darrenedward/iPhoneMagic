@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>iPhoneMagic</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<svg class="icon-defs" aria-hidden="true"><use href="icons.svg#icon-logo"></use></svg>
+<div class="sidebar">
+  <div class="logo">
+    <svg class="logo-mark-svg" aria-hidden="true"><use href="icons.svg#icon-logo"></use></svg>
+    <div class="logo-copy"><div class="logo-name">iPhoneMagic</div><div class="logo-subtitle">device library</div></div>
+  </div>
+  <div class="side-group">Workspace</div>
+  <div class="nav-row active" data-page="overview"><svg class="nav-ico" aria-hidden="true"><use href="icons.svg#icon-overview"></use></svg><span>Overview</span></div>
+  <div class="side-group">Library</div>
+  <div class="nav-row" data-page="music"><svg class="nav-ico" aria-hidden="true"><use href="icons.svg#icon-music"></use></svg><span>Music</span></div>
+  <div class="nav-row" data-page="photos"><svg class="nav-ico" aria-hidden="true"><use href="icons.svg#icon-photos"></use></svg><span>Photos</span></div>
+  <div class="nav-row" data-page="contacts"><svg class="nav-ico" aria-hidden="true"><use href="icons.svg#icon-contact"></use></svg><span>Contacts</span></div>
+  <div class="side-group">Settings</div>
+  <div class="nav-row" data-page="settings"><svg class="nav-ico" aria-hidden="true"><use href="icons.svg#icon-settings"></use></svg><span>Settings</span></div>
+  <div class="side-foot"><svg class="side-foot-icon" aria-hidden="true"><use href="icons.svg#icon-shield"></use></svg><span>Local-first · no cloud</span></div>
+</div>
+<div class="right">
+  <div class="topbar">
+    <span class="crumb" id="crumb">Overview</span>
+    <span class="pill" id="pill"><span class="dot" id="pill-dot"></span><span id="pill-text">checking device…</span></span>
+  </div>
+  <main>
+    <div class="page active" id="page-overview">
+      <div class="hero">
+        <div class="hero-topline"><span class="eyebrow">IPHONE LIBRARY MANAGER</span><span class="hero-chip"><svg aria-hidden="true"><use href="icons.svg#icon-shield"></use></svg> Local-first</span></div>
+        <h1>Everything on your iPhone, in one calm place.</h1>
+        <p>Move music, photos, and contacts with confidence — directly between your phone and computer.</p>
+        <div class="hero-foot"><span><svg aria-hidden="true"><use href="icons.svg#icon-spark"></use></svg> Built for the details</span><span class="hero-foot-sep"></span><span>Private by default</span></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="stat-icon"><svg aria-hidden="true"><use href="icons.svg#icon-music"></use></svg></div><div><b>Music</b><span>Browse, repair artwork, sort, playlist, and sync.</span></div></div>
+        <div class="stat"><div class="stat-icon indigo"><svg aria-hidden="true"><use href="icons.svg#icon-photos"></use></svg></div><div><b>Photos</b><span>Import the camera roll or send photos back.</span></div></div>
+        <div class="stat"><div class="stat-icon gold"><svg aria-hidden="true"><use href="icons.svg#icon-contact"></use></svg></div><div><b>Contacts</b><span>Back up contacts as vCard and CSV.</span></div></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h2>Device</h2>
+        <table class="info-table"><tbody id="dev-rows">
+          <tr><td colspan="2" class="hint">no phone detected — connect via USB and unlock</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="page" id="page-music">
+      <div class="subtabs">
+        <button class="subtab" data-tab="local"><svg aria-hidden="true"><use href="icons.svg#icon-folder"></use></svg>Local</button>
+        <button class="subtab active" data-tab="phone"><svg aria-hidden="true"><use href="icons.svg#icon-phone"></use></svg>Phone</button>
+        <button class="subtab" data-tab="sync"><svg aria-hidden="true"><use href="icons.svg#icon-sync"></use></svg>Sync</button>
+        <span class="hint" id="music-folder-hint"></span>
+      </div>
+
+      <div class="card local-player" id="local-player" hidden>
+        <div class="player-copy">
+          <span class="player-kicker" id="player-source">Now playing</span>
+          <strong id="player-title">No track selected</strong>
+          <span class="hint" id="player-artist"></span>
+        </div>
+        <div class="player-controls">
+          <button class="ghost player-button" id="player-prev" aria-label="Previous track">Previous</button>
+          <button class="act player-button" id="player-toggle" aria-label="Play track">Play</button>
+          <button class="ghost player-button" id="player-next" aria-label="Next track">Next</button>
+          <input class="player-seek" id="player-seek" type="range" min="0" max="0" value="0" step="0.1" aria-label="Track position" />
+          <span class="hint player-time" id="player-time">0:00 / 0:00</span>
+          <label class="hint player-volume">Volume <input id="player-volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="Volume" /></label>
+        </div>
+        <div class="player-actions">
+          <button class="ghost" id="player-add" title="Add the current track to the phone">Add to phone</button>
+          <button class="danger" id="player-trash" title="Move the current local file to Trash">Move local file to Trash</button>
+        </div>
+        <audio id="local-audio" preload="metadata"></audio>
+      </div>
+
+      <div class="tabpane active" id="tab-phone">
+        <div class="card phone-playlist-layout">
+          <aside class="phone-playlist-rail">
+            <div class="phone-rail-title">
+              <span>Playlists</span>
+              <button class="ghost phone-new-playlist" id="plist-new" title="Create a playlist" aria-label="Create a playlist">+</button>
+            </div>
+            <label class="phone-rail-search">
+              <span aria-hidden="true">⌕</span>
+              <input id="phone-song-search" type="search" placeholder="Search songs…" aria-label="Search songs" />
+            </label>
+            <div class="plist-nav" id="plist-nav"><span class="hint">press Refresh to load</span></div>
+          </aside>
+          <section class="phone-workspace">
+            <div class="phone-workspace-head">
+              <div class="phone-workspace-copy">
+                <div class="eyebrow">Playlist workspace</div>
+                <h2 id="phone-title">All songs</h2>
+                <p class="hint" id="phone-subtitle">Keep the playlist context beside the song you are managing.</p>
+              </div>
+              <div class="phone-head-actions">
+                <span class="hint" id="phone-count"></span>
+                <span class="hint" id="phone-sel">no selection</span>
+                <button class="ghost" id="phone-refresh" title="Refresh the music library from the phone">Refresh</button>
+                <button class="ghost" id="phone-save" disabled>Save to computer…</button>
+                <button class="danger" id="phone-remove" disabled>Delete from phone</button>
+                <button class="act" id="phone-add" disabled>Add to playlist ▾</button>
+              </div>
+            </div>
+            <div class="phone-selection-bar">
+              <span class="hint" id="phone-selection-hint">Select a song to enable the actions in the top-right.</span>
+              <button class="ghost filter-clear" id="phone-genre-clear" hidden type="button"></button>
+            </div>
+            <div class="track-wrap">
+              <table class="track-table">
+                <thead><tr>
+                  <th class="c-check"><input type="checkbox" id="phone-all" aria-label="Select all phone songs" /></th>
+                  <th class="c-num">#</th>
+                  <th class="c-play">Play</th>
+                  <th class="sortable" data-phone-sort="title" aria-sort="ascending"><button class="th-sort" type="button">Song <span class="sort-indicator" aria-hidden="true">▲</span></button></th>
+                  <th class="sortable" data-phone-sort="artist" aria-sort="none"><button class="th-sort" type="button">Artist <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="sortable" data-phone-sort="album" aria-sort="none"><button class="th-sort" type="button">Album <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="sortable" data-phone-sort="genre" aria-sort="none"><button class="th-sort" type="button">Genre <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="c-pl sortable" data-phone-sort="playlists" aria-sort="none"><button class="th-sort" type="button">In playlists <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                </tr></thead>
+                <tbody id="phone-rows">
+                  <tr><td colspan="8" class="hint">press Refresh to load the phone library</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <pre class="output mini" id="mu-out" hidden></pre>
+          </section>
+        </div>
+      </div>
+
+      <div class="tabpane" id="tab-local">
+        <div class="grid2">
+          <div class="stack">
+            <div class="card">
+              <h2>Local music folder</h2>
+              <p class="hint" id="local-folder">not set — choose it in Settings</p>
+              <div class="row" style="margin-top:10px">
+                <button class="ghost" id="local-refresh" title="Rescan the local music folder">Refresh list</button>
+                <button class="ghost" id="local-artwork-repair" disabled>Find missing artwork</button>
+                <button class="act" id="local-add">Add selected to phone</button>
+              </div>
+              <p class="hint" style="margin-top:8px">Selecting a folder starts an artwork audit. Click a Genre in the music list to group those songs; subfolders are scanned.</p>
+              <div class="artwork-progress" id="artwork-progress" hidden aria-live="polite">
+                <div class="row artwork-progress-head">
+                  <strong>Artwork preparation</strong>
+                  <span class="hint" id="artwork-progress-count"></span>
+                </div>
+                <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="artwork-progress-fill"></div></div>
+                <p class="hint artwork-progress-current" id="artwork-progress-current">Waiting to start…</p>
+                <div class="artwork-progress-list" id="artwork-progress-list"></div>
+              </div>
+            </div>
+            <div class="card">
+              <h2>Add music from this computer</h2>
+              <div class="row">
+                <button class="ghost" id="browse-files">Browse files…</button>
+                <button class="ghost" id="browse-dir">Browse folder…</button>
+              </div>
+              <div class="files" id="picked" style="margin-top:8px">nothing selected yet</div>
+              <div class="music-add-options" style="margin-top:10px">
+                <label class="field-label" for="playlist">Playlist</label>
+                <select id="playlist" aria-label="Playlist for music being added">
+                  <option value="">No playlist</option>
+                  <option value="__new__">+ Create new playlist…</option>
+                </select>
+              </div>
+              <button class="act add-folder-button" id="add-btn">Add to phone</button>
+              <p class="hint">Folders are scanned recursively; choose an existing playlist or create one while adding.</p>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="card col" style="min-height: 520px;">
+            <div class="row" style="margin-bottom:10px">
+              <h2 style="margin:0;flex:1">Local library</h2>
+              <span class="hint" id="local-count"></span>
+              <button class="ghost filter-clear" id="local-genre-clear" hidden type="button"></button>
+              <span class="hint" id="local-sel">no selection</span>
+            </div>
+            <div class="track-wrap">
+              <table class="track-table">
+                <thead><tr>
+                  <th class="c-check"><input type="checkbox" id="local-all" aria-label="Select all local music" /></th>
+                  <th class="c-num">#</th><th>Play</th>
+                  <th class="sortable" data-local-sort="title" aria-sort="none"><button class="th-sort" type="button">Song <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="sortable" data-local-sort="artist" aria-sort="ascending"><button class="th-sort" type="button">Artist <span class="sort-indicator" aria-hidden="true">▲</span></button></th>
+                  <th class="sortable" data-local-sort="album" aria-sort="none"><button class="th-sort" type="button">Album <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="sortable" data-local-sort="genre" aria-sort="none"><button class="th-sort" type="button">Genre <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                  <th class="sortable" data-local-sort="artwork" aria-sort="none"><button class="th-sort" type="button">Artwork <span class="sort-indicator" aria-hidden="true"></span></button></th>
+                </tr></thead>
+                <tbody id="local-rows">
+                  <tr><td colspan="8" class="hint">choose a music folder to start the artwork audit</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <pre class="output mini" id="local-out" hidden></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabpane" id="tab-sync">
+        <div class="card sync-card">
+          <div class="sync-header">
+            <div>
+              <div class="eyebrow sync-eyebrow">RECONCILIATION CENTER</div>
+              <h2 class="sync-title">Two-way sync</h2>
+              <p class="hint sync-description">Review the exact tracks that will move in either direction. Nothing is deleted.</p>
+            </div>
+            <div class="row sync-actions">
+              <button class="ghost" id="sync-check"><svg aria-hidden="true"><use href="icons.svg#icon-sync"></use></svg>Check what will sync</button>
+              <button class="act" id="sync-run"><svg aria-hidden="true"><use href="icons.svg#icon-spark"></use></svg>Sync now</button>
+            </div>
+          </div>
+          <p class="hint sync-folder" id="sync-folder">folder: not set</p>
+          <div class="sync-summary" id="sync-summary" hidden>
+            <div class="sync-summary-item"><span class="sync-summary-label">To iPhone</span><strong id="sync-summary-phone">0</strong></div>
+            <div class="sync-summary-item"><span class="sync-summary-label">To computer</span><strong id="sync-summary-computer">0</strong></div>
+            <div class="sync-summary-item"><span class="sync-summary-label">Artwork repair</span><strong id="sync-summary-artwork">0</strong></div>
+          </div>
+          <div class="sync-grid">
+            <section class="sync-lane" aria-labelledby="sync-to-phone-title">
+              <div class="sync-lane-head">
+                <div class="sync-lane-icon to-phone"><svg aria-hidden="true"><use href="icons.svg#icon-phone"></use></svg></div>
+                <div><h3 id="sync-to-phone-title">Computer <span aria-hidden="true">→</span> iPhone</h3><p>New local music to upload</p></div>
+                <span class="sync-count" id="sync-to-phone-count">not checked</span>
+              </div>
+              <div class="track-wrap sync-table-wrap">
+                <table class="track-table sync-table">
+                  <thead><tr><th class="c-num">#</th><th>Song</th><th>Artist</th><th>Album</th><th>File</th></tr></thead>
+                  <tbody id="sync-to-phone-rows"><tr><td colspan="5" class="sync-empty">Run a preview to see local tracks that are not on the phone.</td></tr></tbody>
+                </table>
+              </div>
+            </section>
+            <section class="sync-lane" aria-labelledby="sync-to-computer-title">
+              <div class="sync-lane-head">
+                <div class="sync-lane-icon to-computer"><svg aria-hidden="true"><use href="icons.svg#icon-folder"></use></svg></div>
+                <div><h3 id="sync-to-computer-title">iPhone <span aria-hidden="true">→</span> Computer</h3><p>Phone music to save locally</p></div>
+                <span class="sync-count" id="sync-to-computer-count">not checked</span>
+              </div>
+              <div class="track-wrap sync-table-wrap">
+                <table class="track-table sync-table">
+                  <thead><tr><th class="c-num">#</th><th>Song</th><th>Artist</th><th>Album</th></tr></thead>
+                  <tbody id="sync-to-computer-rows"><tr><td colspan="4" class="sync-empty">Run a preview to see phone tracks that are not in the folder.</td></tr></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+          <details class="sync-log">
+            <summary>Technical output</summary>
+            <pre class="output" id="sync-out">Sync copies both ways and never deletes: songs missing on the phone are uploaded, songs missing in the folder are downloaded. Nothing happens until you press a button.</pre>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <div class="page" id="page-photos">
+      <div class="subtabs">
+        <button class="subtab" data-tab="photos-local"><svg aria-hidden="true"><use href="icons.svg#icon-folder"></use></svg>Local</button>
+        <button class="subtab active" data-tab="photos-phone"><svg aria-hidden="true"><use href="icons.svg#icon-phone"></use></svg>Phone</button>
+        <button class="subtab" data-tab="photos-sync"><svg aria-hidden="true"><use href="icons.svg#icon-sync"></use></svg>Sync</button>
+        <span class="hint" id="photo-folder-hint"></span>
+      </div>
+
+      <div class="tabpane active" id="tab-photos-phone">
+        <div class="photo-library-layout">
+          <aside class="card photo-album-rail">
+            <div class="photo-rail-head">
+              <div class="eyebrow">ALBUMS</div>
+              <button class="ghost photo-new-album" id="photo-album-new" type="button" title="Create an album" aria-label="Create an album">+</button>
+            </div>
+            <label class="photo-rail-search" for="photo-album-search">
+              <span aria-hidden="true">⌕</span>
+              <input id="photo-album-search" type="search" placeholder="Search albums…" />
+            </label>
+            <nav class="photo-album-nav" id="photo-album-nav" aria-label="Photo albums">
+              <span class="hint">Refresh to load albums</span>
+            </nav>
+          </aside>
+          <div class="card photo-panel">
+          <div class="photo-panel-head">
+            <div class="photo-panel-copy">
+              <div class="eyebrow photo-eyebrow">IPHONE PHOTOS</div>
+              <h2 id="photo-phone-title">All photos</h2>
+              <p class="hint" id="photo-phone-subtitle">Browse the phone Library as a list, with optional thumbnails.</p>
+            </div>
+            <div class="photo-head-actions">
+              <span class="hint" id="photo-phone-count">not loaded</span>
+              <span class="hint" id="photo-phone-selected">no selection</span>
+              <select id="photo-album-target" aria-label="Album for selected photos"><option value="">Add to album…</option></select>
+              <button class="ghost" id="photo-album-add" type="button" disabled>Add to album</button>
+              <button class="ghost" id="photo-album-remove" type="button" hidden disabled>Remove from album</button>
+              <button class="ghost" id="photo-phone-view" type="button">Show thumbnails</button>
+              <button class="ghost" id="photo-phone-refresh" type="button">Refresh</button>
+              <button class="act" id="photo-phone-pull" type="button">Download to folder</button>
+            </div>
+          </div>
+          <div class="photo-selection-bar">
+            <span class="hint" id="photo-phone-hint">Refresh to load the phone camera roll.</span>
+          </div>
+          <div class="track-wrap photo-table-wrap">
+            <table class="track-table photo-table">
+              <thead><tr>
+                <th class="c-check"><input type="checkbox" id="photo-phone-all" aria-label="Select all phone photos" /></th>
+                <th class="c-num">#</th><th class="c-photo-preview">Preview</th><th>Photo</th><th>Size</th><th>Location</th>
+              </tr></thead>
+              <tbody id="photo-phone-rows"><tr><td colspan="6" class="hint">Refresh to load the phone camera roll.</td></tr></tbody>
+            </table>
+          </div>
+          <pre class="output mini" id="photo-phone-out" hidden></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabpane" id="tab-photos-local">
+        <div class="card photo-panel">
+          <div class="photo-panel-head">
+            <div class="photo-panel-copy">
+              <div class="eyebrow photo-eyebrow">LOCAL PHOTO FOLDER</div>
+              <h2>Local library</h2>
+              <p class="hint" id="photo-local-folder">not set — choose a folder in Settings</p>
+            </div>
+            <div class="photo-head-actions">
+              <span class="hint" id="photo-local-count">not loaded</span>
+              <span class="hint" id="photo-local-selected">no selection</span>
+              <button class="ghost" id="photo-local-refresh" type="button">Refresh</button>
+              <button class="act" id="photo-local-push" type="button">Send folder to phone</button>
+            </div>
+          </div>
+          <div class="photo-selection-bar">
+            <span class="hint" id="photo-local-hint">Choose a local photos folder in Settings to begin.</span>
+          </div>
+          <div class="track-wrap photo-table-wrap">
+            <table class="track-table photo-table">
+              <thead><tr>
+                <th class="c-check"><input type="checkbox" id="photo-local-all" aria-label="Select all local photos" /></th>
+                <th class="c-num">#</th><th class="c-photo-preview">Preview</th><th>Photo</th><th>Size</th><th>Path</th>
+              </tr></thead>
+              <tbody id="photo-local-rows"><tr><td colspan="6" class="hint">Choose a local photos folder in Settings.</td></tr></tbody>
+            </table>
+          </div>
+          <pre class="output mini" id="photo-local-out" hidden></pre>
+        </div>
+      </div>
+
+      <div class="tabpane" id="tab-photos-sync">
+        <div class="card sync-card photo-sync-card">
+          <div class="sync-header">
+            <div>
+              <div class="eyebrow sync-eyebrow">PHOTO RECONCILIATION CENTER</div>
+              <h2 class="sync-title">Photo sync</h2>
+              <p class="hint sync-description" id="photo-sync-description">Phone → computer is the safe default: existing filenames are skipped.</p>
+            </div>
+            <div class="row sync-actions">
+              <span class="sync-count" id="photo-sync-mode-label">Phone → computer · skip existing</span>
+              <button class="ghost" id="photo-sync-check" type="button"><svg aria-hidden="true"><use href="icons.svg#icon-sync"></use></svg>Check what will sync</button>
+              <button class="act" id="photo-sync-run" type="button"><svg aria-hidden="true"><use href="icons.svg#icon-spark"></use></svg>Sync now</button>
+            </div>
+          </div>
+          <p class="hint sync-folder" id="photo-sync-folder">folder: not set</p>
+          <div class="sync-summary" id="photo-sync-summary" hidden>
+            <div class="sync-summary-item"><span class="sync-summary-label">To iPhone</span><strong id="photo-sync-summary-phone">0</strong></div>
+            <div class="sync-summary-item"><span class="sync-summary-label">To computer</span><strong id="photo-sync-summary-computer">0</strong></div>
+            <div class="sync-summary-item"><span class="sync-summary-label">Phone photos</span><strong id="photo-sync-summary-total">0</strong></div>
+          </div>
+          <section class="photo-sync-progress" id="photo-sync-progress" hidden aria-live="polite">
+            <div class="photo-sync-progress-head">
+              <div>
+                <strong id="photo-sync-progress-title">Preparing photo sync…</strong>
+                <p id="photo-sync-progress-current">Waiting to start.</p>
+              </div>
+              <span class="sync-count" id="photo-sync-progress-count">0 of 0</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="photo-sync-progress-fill"></div></div>
+          </section>
+          <div class="sync-grid">
+            <section class="sync-lane" aria-labelledby="photo-sync-to-phone-title">
+              <div class="sync-lane-head">
+                <div class="sync-lane-icon to-phone"><svg aria-hidden="true"><use href="icons.svg#icon-phone"></use></svg></div>
+                <div><h3 id="photo-sync-to-phone-title">Computer <span aria-hidden="true">→</span> iPhone</h3><p>Local photos not on the phone</p></div>
+                <span class="sync-count" id="photo-sync-to-phone-count">not checked</span>
+              </div>
+              <div class="track-wrap sync-table-wrap">
+                <table class="track-table sync-table photo-table"><thead><tr><th class="c-num">#</th><th class="c-photo-preview">Preview</th><th>Photo</th><th>Size</th></tr></thead>
+                  <tbody id="photo-sync-to-phone-rows"><tr><td colspan="4" class="sync-empty">Run a preview to see local photos that are not on the phone.</td></tr></tbody></table>
+              </div>
+            </section>
+            <section class="sync-lane" aria-labelledby="photo-sync-to-computer-title">
+              <div class="sync-lane-head">
+                <div class="sync-lane-icon to-computer"><svg aria-hidden="true"><use href="icons.svg#icon-folder"></use></svg></div>
+                <div><h3 id="photo-sync-to-computer-title">iPhone <span aria-hidden="true">→</span> Computer</h3><p>Phone photos not in the folder</p></div>
+                <span class="sync-count" id="photo-sync-to-computer-count">not checked</span>
+              </div>
+              <div class="track-wrap sync-table-wrap">
+                <table class="track-table sync-table photo-table"><thead><tr><th class="c-num">#</th><th class="c-photo-preview">Preview</th><th>Photo</th><th>Size</th></tr></thead>
+                  <tbody id="photo-sync-to-computer-rows"><tr><td colspan="4" class="sync-empty">Run a preview to see phone photos that are not in the folder.</td></tr></tbody></table>
+              </div>
+            </section>
+          </div>
+          <details class="sync-log">
+            <summary>Technical output</summary>
+            <pre class="output" id="photo-sync-out">Photo sync copies both ways and never deletes. Nothing happens until you press a button.</pre>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <div class="page" id="page-contacts">
+      <div class="contact-modebar">
+        <div class="contact-view-tabs" role="tablist" aria-label="Contact view">
+          <button class="contact-view-tab active" id="ct-view-local" data-contact-view="local" type="button">Local</button>
+          <button class="contact-view-tab" id="ct-view-phone" data-contact-view="phone" type="button">Phone</button>
+          <button class="contact-view-tab" id="ct-view-sync" data-contact-view="sync" type="button">Sync</button>
+          <button class="contact-view-tab" id="ct-view-export" data-contact-view="export" type="button">Export</button>
+        </div>
+        <span class="hint" id="ct-source-summary">No desktop address book selected</span>
+      </div>
+      <div class="card contact-manager-layout" id="ct-layout">
+        <aside class="contact-rail" id="ct-rail">
+          <div class="contact-rail-head">
+            <div class="eyebrow contact-eyebrow">ADDRESS BOOK</div>
+            <div class="row contact-rail-tools"><span class="hint" id="ct-count">not loaded</span><button class="ghost contact-new" id="ct-new" type="button" title="New contact" aria-label="New contact">+</button></div>
+          </div>
+          <label class="contact-search" for="ct-search"><span aria-hidden="true">⌕</span><input id="ct-search" type="search" placeholder="Search contacts…" /></label>
+          <div class="contact-list" id="ct-list"><span class="hint">Open Phone to read iPhone contacts.</span></div>
+        </aside>
+        <section class="contact-workspace">
+          <div class="contact-workspace-head">
+            <div>
+              <div class="eyebrow contact-eyebrow">CONTACT MANAGER</div>
+              <h2 id="ct-title">No contact selected</h2>
+              <p class="hint" id="ct-subtitle">Edits are saved to a local working copy until you export them.</p>
+            </div>
+            <div class="contact-actions">
+              <button class="ghost" id="ct-refresh" type="button" hidden>Refresh phone</button>
+              <button class="ghost" id="ct-icloud-import" type="button" hidden>Import iCloud vCard</button>
+              <button class="ghost" id="ct-source-import" type="button" disabled>Refresh address book</button>
+              <button class="ghost" id="ct-import" type="button">Import…</button>
+              <button class="act" id="ct-save" type="button" hidden disabled>Save local changes</button>
+              <button class="danger" id="ct-delete" type="button" hidden disabled>Delete local contact</button>
+            </div>
+          </div>
+          <div class="contact-device-notice" id="ct-device-source-notice" role="status" hidden></div>
+          <section class="contact-export-panel" id="ct-export-panel" hidden>
+            <div class="eyebrow contact-eyebrow">EXPORT CONTACTS</div>
+            <h2>Export your Local contacts</h2>
+            <p class="hint">Choose a format for the selected desktop address book, or export a portable copy for another application.</p>
+            <div class="contact-export-form">
+              <label for="ct-export-format">Export format</label>
+              <select id="ct-export-format" aria-label="Contact export format">
+                <option value="all">All supported formats</option>
+                <option value="vcf">vCard (.vcf)</option>
+                <option value="csv">Generic CSV</option>
+                <option value="outlook">Outlook/Mailcraft CSV</option>
+                <option value="ldif">Thunderbird LDIF</option>
+                <option value="json">JSON working copy</option>
+              </select>
+              <button class="act" id="ct-export" type="button">Export contacts</button>
+            </div>
+            <p class="hint contact-export-note">Files are written to the Contacts folder selected in Settings.</p>
+          </section>
+          <div class="contact-editor" id="ct-editor">
+            <div class="contact-empty-state">Refresh from the iPhone or import a vCard/CSV file to begin.</div>
+          </div>
+          <pre class="output mini" id="ct-out" hidden></pre>
+        </section>
+      </div>
+    </div>
+
+    <div class="page" id="page-settings">
+      <div class="settings-sections">
+        <section class="settings-section">
+          <div class="settings-section-head">
+            <div class="eyebrow settings-eyebrow">MUSIC</div>
+            <h2>Music settings</h2>
+            <p class="hint">Choose the local music library used by the Local and Sync tabs.</p>
+          </div>
+          <div class="settings-section-grid">
+          <div class="card">
+            <h2>Music folder</h2>
+            <p class="hint">Your iPhoneMagic music library on this computer. The Local tab lists it and two-way sync uses it.</p>
+            <p class="folder-path" id="st-folder">not set</p>
+            <div class="row" style="margin-top:10px">
+              <button class="ghost" id="st-pick">Choose folder…</button>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-head">
+            <div class="eyebrow settings-eyebrow">PHOTOS</div>
+            <h2>Photo settings</h2>
+            <p class="hint">Choose the main photo directory and the default sync direction.</p>
+          </div>
+          <div class="settings-section-grid">
+          <div class="card">
+            <h2>Photos folder</h2>
+            <p class="hint">Your iPhoneMagic photo library on this computer. The Local tab lists it and Photo Sync uses it.</p>
+            <p class="folder-path" id="st-photos-folder">not set</p>
+            <div class="row" style="margin-top:10px">
+              <button class="ghost" id="st-photos-pick">Choose folder…</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Photo sync mode</h2>
+            <p class="hint">Choose whether Sync copies only from the phone into your photo folder, or reconciles both directions.</p>
+            <select id="st-photo-sync-mode" aria-label="Photo sync mode" style="width:100%;margin-top:8px">
+              <option value="phone-to-local">One-way: phone → computer · skip existing</option>
+              <option value="two-way">Two-way: copy missing photos both ways</option>
+            </select>
+          </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-head">
+            <div class="eyebrow settings-eyebrow">CONTACTS</div>
+            <h2>Contacts settings</h2>
+            <p class="hint">Choose the local contact workspace used for live iPhone sync and exports.</p>
+          </div>
+          <div class="settings-section-grid">
+            <div class="card">
+              <h2>Contacts workspace folder</h2>
+              <p class="folder-path" id="st-contacts-folder">not set</p>
+              <div class="row" style="margin-top:10px">
+                <button class="ghost" id="st-contacts-pick">Choose folder…</button>
+              </div>
+            </div>
+            <div class="card">
+              <h2>Desktop address book</h2>
+              <p class="hint">iPhoneMagic detects supported Linux address-book sources but imports them read-only into the local workspace.</p>
+              <select id="st-contact-source" aria-label="Desktop address book source">
+                <option value="">Detecting sources…</option>
+              </select>
+              <p class="folder-path" id="st-contact-source-detail">No source selected</p>
+              <div class="row" style="margin-top:10px">
+                <button class="ghost" id="st-contact-detect" type="button">Detect again</button>
+                <button class="act" id="st-contact-use" type="button" disabled>Use selected source</button>
+              </div>
+            </div>
+            <div class="card">
+              <h2>Contact sync mode</h2>
+              <p class="hint">Choose whether Contact Sync keeps both sides aligned or runs in one direction. Phone-side deletions are never automatic.</p>
+              <select id="st-contact-sync-mode" aria-label="Contact sync mode">
+                <option value="two-way">Two-way: Local ↔ iPhone</option>
+                <option value="phone-to-local">One-way: iPhone → Local</option>
+                <option value="local-to-phone">One-way: Local → iPhone</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-head">
+            <div class="eyebrow settings-eyebrow">OTHER</div>
+            <h2>Other settings</h2>
+            <p class="hint">App behavior and local-first information.</p>
+          </div>
+          <div class="settings-section-grid">
+            <div class="card">
+              <h2>About sync</h2>
+              <p class="hint">Sync is additive by default — a file missing on one side is copied to the other; nothing is deleted unless you explicitly remove it.</p>
+            </div>
+            <div class="card">
+              <h2>Privacy</h2>
+              <p class="hint">iPhoneMagic is local-first. Your music, photos, and contacts stay on this computer and connected phone.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div class="statusbar">
+    <span class="dot ok" id="sb-dot" style="width:7px;height:7px"></span>
+    <span id="sb-text">Ready when you are.</span>
+    <span class="sb-action" id="sb-action" hidden aria-live="polite">
+      <span class="spin" aria-hidden="true"></span><span id="sb-action-text"></span>
+    </span>
+    <div class="sb-progress" id="sb-progress" hidden>
+      <div class="sb-bar"><div class="sb-fill" id="sb-fill"></div></div>
+      <span id="sb-prog-text"></span>
+    </div>
+    <span class="slabel">Local-first · Debian</span>
+  </div>
+</div>
+<div id="toasts"></div>
+<script src="app.js"></script>
+<script src="contacts.js"></script>
+<script src="photos.js"></script>
+<script src="music.js"></script>
+<script src="playlist-drag.js"></script>
+</body>
+</html>

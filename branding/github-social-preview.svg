@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
+  <title id="title">iPhoneMagic — local-first iPhone library manager</title>
+  <desc id="desc">A branded GitHub social preview for iPhoneMagic.</desc>
+  <defs>
+    <linearGradient id="preview-bg" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse"><stop stop-color="#0C1A30"/><stop offset=".65" stop-color="#122943"/><stop offset="1" stop-color="#21455B"/></linearGradient>
+    <linearGradient id="preview-mark" x1="252" y1="155" x2="405" y2="450" gradientUnits="userSpaceOnUse"><stop stop-color="#68E4D0"/><stop offset="1" stop-color="#6278FF"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="32"/></filter>
+  </defs>
+  <rect width="1280" height="640" rx="34" fill="url(#preview-bg)"/>
+  <circle cx="1060" cy="92" r="210" fill="#6278FF" opacity=".16" filter="url(#glow)"/>
+  <circle cx="190" cy="580" r="180" fill="#68E4D0" opacity=".09" filter="url(#glow)"/>
+  <path d="M0 540c230-100 380-70 610 0s420 100 670-18" fill="none" stroke="#68E4D0" stroke-opacity=".13" stroke-width="2"/>
+  <rect x="242" y="132" width="188" height="354" rx="52" fill="url(#preview-mark)"/>
+  <rect x="268" y="164" width="136" height="260" rx="34" fill="#0C1A30"/>
+  <circle cx="336" cy="458" r="11" fill="#D8E5FF"/>
+  <path d="M288 310c16-20 32-20 48 0s32 20 48 0" fill="none" stroke="#68E4D0" stroke-width="14" stroke-linecap="round"/>
+  <path d="m463 141 13 35 35 13-35 13-13 35-13-35-35-13 35-13z" fill="#F7CA73"/>
+  <text x="536" y="279" fill="#F8FBFF" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="72" font-weight="700" letter-spacing="-2.8">iPhoneMagic</text>
+  <text x="542" y="342" fill="#B9C8DA" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="27" font-weight="500">A local-first library manager for your iPhone.</text>
+  <rect x="542" y="394" width="248" height="43" rx="21.5" fill="#68E4D0" fill-opacity=".14" stroke="#68E4D0" stroke-opacity=".45"/>
+  <text x="566" y="422" fill="#A7F2E6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="1.4">MUSIC · PHOTOS · CONTACTS</text>
+</svg>

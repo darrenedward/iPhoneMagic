@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">iPhoneMagic Indigo icon</title>
+  <desc id="desc">A clean white phone and magic spark on an indigo background.</desc>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#566AE8"/>
+  <rect x="30" y="30" width="452" height="452" rx="98" fill="none" stroke="#DDE4FF" stroke-opacity=".28" stroke-width="5"/>
+  <rect x="136" y="88" width="192" height="336" rx="58" fill="#FFFFFF"/>
+  <rect x="157" y="112" width="150" height="268" rx="37" fill="#111D3A"/>
+  <rect x="205" y="101" width="54" height="9" rx="4.5" fill="#D9E0FF"/>
+  <path d="M176 255c19-29 38-29 57 0s38 29 57 0" fill="none" stroke="#68E4D0" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="232" cy="397" r="10" fill="#5265E8"/>
+  <path d="m374 80 18 49 49 18-49 18-18 49-18-49-49-18 49-18z" fill="#FFD67E"/>
+  <circle cx="420" cy="116" r="6" fill="#FFF9DD"/>
+</svg>
