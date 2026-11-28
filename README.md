@@ -1,113 +1,179 @@
-# iPhoneMagic — Linux ↔ iPhone transfer
+<p align="center">
+  <img src="branding/wordmark.svg" alt="iPhoneMagic" width="420">
+</p>
 
-Music and photos between Linux and a modern iPhone (tested: iPhone 12 Pro,
-iOS 26.3.1), written from a reverse-engineering of Xilisoft iPhone Magic
-Platinum's device protocol. Pure Rust transport (usbmuxd → lockdown → AFC),
-no libimobiledevice or ifuse needed. Writes to the native Music app library
-and reloads it live — no reboot, no app restart.
+<p align="center">
+  A local-first Debian/Linux manager for music, photos, and contacts on a modern iPhone.
+</p>
 
-See `ANALYSIS.md` for the full reverse-engineering write-up.
+<p align="center">
+  <a href="https://github.com/darrenedward/iPhoneMagic/issues">Issues</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="branding/README.md">Brand pack</a>
+</p>
 
-## What's included
+# iPhoneMagic
 
-| Piece | What it is |
+iPhoneMagic is an open-source project for people who want to manage an iPhone
+from Linux without putting their personal media or contacts into a cloud
+service. It is Debian-first, local-first, and intentionally being released
+publicly while it is still evolving so other Linux users can test it, report
+problems, and help improve the implementation.
+
+The current implementation is tested on Debian with an iPhone 12 Pro running
+iOS 26.3.1. Other iPhone models, iOS versions, and distributions need
+contributor testing. iPhoneMagic is not affiliated with Apple or Xilisoft.
+
+## Project status
+
+This is an active pre-1.0 project. The core workflows are usable, but device
+sync code is sensitive to iOS versions and should be tested carefully. Always
+keep a separate backup of important phone data while experimenting.
+
+| Area | Current state |
 |---|---|
-| `iphonemagic/` | CLI tool — the engine (add/remove/list/export music, playlists, photo import, contacts import/export, DB repair) |
-| `gui/` | Tauri desktop app wrapping the CLI (Music, Photos and Contacts tabs, native file dialogs) |
+| Music | Phone/local libraries, sorting, playback, artwork checks, playlists, upload, export, and removal |
+| Photos | Phone/local lists, optional thumbnails, camera-roll transfer, local folder sync, and phone albums |
+| Contacts | Live MobileSync read/write, Thunderbird-aware local workspace, import/export, review-first comparison, and explicit duplicate/deletion handling |
+| Full device backup and restore | Next major milestone |
 
-## Installing the desktop app (Debian/Ubuntu/Kali)
+The next item on the roadmap is a proper user-facing full device backup and
+restore workflow: destination selection, progress, resumability, validation,
+clear storage requirements, and recovery guidance. The existing contact backup
+command is a separate contact/export mechanism; it is not yet the complete
+backup product we want iPhoneMagic to provide.
 
-Install the `.deb` from `gui/src-tauri/target/release/bundle/deb/`:
+## Why this project exists
 
+- Keep media and contact management local to the Linux computer.
+- Make every potentially destructive operation explicit and reviewable.
+- Prefer clear progress, verification, and recovery messages over silent work.
+- Build a maintainable Rust engine that contributors can extend to other Linux
+  distributions.
+- Understand and document the device protocols instead of depending on a
+  proprietary Windows-only manager.
+
+## What is included
+
+| Path | Purpose |
+|---|---|
+| [`iphonemagic/`](iphonemagic/) | Rust CLI and device engine for music, photos, contacts, playlists, exports, and database work |
+| [`gui/`](gui/) | Tauri desktop application with Music, Photos, Contacts, and Settings views |
+| [`branding/`](branding/) | App mark, wordmarks, GitHub avatar, social preview, and icon candidates |
+| [`ANALYSIS.md`](ANALYSIS.md) | Public reverse-engineering notes and device-library findings |
+| [`CONTACTS_SYNC_DESIGN.md`](CONTACTS_SYNC_DESIGN.md) | Contact transport, comparison, and safety boundaries |
+
+## Install the desktop app
+
+Build the Debian package from source, then install the generated package:
+
+```sh
+sudo apt install ./gui/src-tauri/target/release/bundle/deb/iPhoneMagic_0.1.0_amd64.deb
 ```
-sudo apt install ./iPhoneMagic_0.1.0_amd64.deb
+
+Runtime dependencies on Debian/Ubuntu/Kali include:
+
+```sh
+sudo apt install usbmuxd libwebkit2gtk-4.1-0 libgtk-3-0 \
+  libayatana-appindicator3-1 librsvg2-common
 ```
 
-The package bundles both the GUI and the `iphonemagic` CLI engine, so a
-single install is enough.
+`usbmuxd` must be running and the user may need to be in the `plugdev` group:
 
-### Runtime dependencies
-
-The `iphonemagic` engine itself is fully self-contained Rust (static SQLite,
-no shared libraries beyond libc). The phone link and the GUI need:
-
-```
-sudo apt install usbmuxd libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 librsvg2-common
+```sh
+sudo usermod -aG plugdev "$USER"
 ```
 
-- `usbmuxd` — the daemon that multiplexes USB traffic to the phone; it must
-  be running (on systemd distros it socket-activates when you plug in)
-- `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libayatana-appindicator3-1`,
-  `librsvg2-common` — GUI runtime libraries
+Log out and back in after changing group membership. Keep the iPhone unlocked,
+trusted, and connected by USB while performing device operations.
 
-The `.deb`'s own `Depends:` field (check with `dpkg-deb -I <deb>`) covers
-the GUI libraries automatically; `usbmuxd` is the one thing to make sure is
-present, plus membership in the `plugdev` group if your distro restricts
-access to the usbmux socket:
+## Build from source
 
-```
-sudo usermod -aG plugdev $USER   # log out/in afterwards
-```
+Install the build dependencies:
 
-## Branding
-
-The reusable logo, wordmarks, app mark, GitHub avatar, and 1280 × 640 social
-preview live in [`branding/`](branding/). See its [brand pack guide](branding/README.md)
-for the palette, variants, and clear-space guidance.
-
-## Building from source
-
-```
-# build deps
+```sh
 sudo apt install libwebkit2gtk-4.1-dev libssl-dev libcurl4-openssl-dev \
-                 libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
-                 cargo nodejs npm
-
-# engine
-cd iphonemagic && cargo build --release
-
-# GUI (also stages the CLI as a sidecar and bundles the deb)
-cd ../gui && npm install && npx tauri build
+  libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+  cargo nodejs npm
 ```
 
-## Using the CLI directly
+Build the engine and desktop package:
 
+```sh
+cargo build --manifest-path iphonemagic/Cargo.toml --release
+cd gui
+npm install
+npx tauri build
 ```
-iphonemagic pair                                   # trust/pair the phone
-iphonemagic list                                   # phone music library
-iphonemagic add --playlist Mix ~/Music/some-folder # upload + playlist
-iphonemagic remove "some title" --yes              # delete from phone
-iphonemagic export --out ~/from-phone              # pull music to PC
-iphonemagic photos --list                          # camera roll listing
-iphonemagic photos --out ~/Pictures/iphone         # import camera roll
-iphonemagic photos --albums                       # list user albums and memberships
-iphonemagic photos --album-create "Trips"          # create a phone album
+
+Run the desktop app during development:
+
+```sh
+cd gui
+npm run tauri dev
+```
+
+## Use the CLI directly
+
+```sh
+iphonemagic pair
+iphonemagic list
+iphonemagic add --playlist Mix ~/Music/some-folder
+iphonemagic remove "some title" --yes
+iphonemagic export --out ~/from-phone
+iphonemagic photos --list
+iphonemagic photos --out ~/Pictures/iphone
+iphonemagic photos --albums
+iphonemagic photos --album-create "Trips"
 iphonemagic photos --album-add 920 --file /DCIM/100APPLE/IMG_0001.JPG
-iphonemagic contacts --out ~/ContactsBackup        # contacts -> vcf + csv
-iphonemagic local --artwork ~/Music                 # audit embedded artwork
-iphonemagic artwork --apply ~/Music                 # repair confident matches
+iphonemagic contacts --out ~/ContactsBackup
+iphonemagic local --artwork ~/Music
+iphonemagic artwork --apply ~/Music
 ```
 
-The GUI audits the selected music folder automatically. It never replaces
-existing embedded artwork; use **Find missing artwork** in the Local music
-tab to look up confident matches and embed the downloaded cover into the
-local MP3/M4A before syncing it to the phone.
+The GUI audits the selected music folder automatically. It does not replace
+existing embedded artwork; **Find missing artwork** looks up confident matches
+and embeds the downloaded cover into the local MP3/M4A before syncing.
 
-The normal GUI Phone and Sync contact views use the live MobileSync Contacts
-data class. The explicit `contacts` CLI command is the separate full-backup
-and export path, producing local JSON plus vCard, CSV, LDIF, and Outlook-style
-CSV files. The GUI detects Thunderbird profiles through portable XDG paths and
-imports `abook.sqlite` read-only. Mailcraft is detected when present; use its
-vCard or Outlook CSV export rather than modifying its private mailbox file. See
-[`CONTACTS_SYNC_DESIGN.md`](CONTACTS_SYNC_DESIGN.md) and
-[`CONTACTS_TODO.md`](CONTACTS_TODO.md) for provider and sync boundaries.
+The normal GUI Phone and Sync contact views use live MobileSync Contacts data.
+The explicit `contacts` CLI command is the separate full-backup and export path,
+producing local JSON plus vCard, CSV, LDIF, and Outlook-style CSV files. The GUI
+detects Thunderbird profiles through portable XDG paths and imports
+`abook.sqlite` read-only. Mailcraft is detected when present; use its vCard or
+Outlook CSV export rather than modifying its private mailbox file.
 
-The first iPhone contacts backup is a full backup and needs the phone
-**unlocked the whole time** — set Auto-Lock to *Never* for it (Settings →
-Display & Brightness → Auto-Lock). Later runs are incremental and finish in
-seconds. Backups need roughly the phone's data size in free disk space.
+See [`CONTACTS_SYNC_DESIGN.md`](CONTACTS_SYNC_DESIGN.md) and
+[`CONTACTS_TODO.md`](CONTACTS_TODO.md) for the contact provider and sync
+boundaries.
 
-After any library write, just open Music on the phone — the sync
-notification makes iOS pick it up within seconds. Avoid force-killing the
-app mid-write; the tool pushes the database atomically (temp file + rename),
-so a live daemon stays consistent.
+## Contributing
+
+Contributions are welcome. The most useful early contributions are reproducible
+device reports, support for additional Debian-family distributions, safer
+backup/restore work, iOS-version compatibility fixes, test fixtures, and UI
+improvements that make progress and conflicts easier to understand.
+
+Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
+Do not include phone databases, media files, contact exports, device IDs,
+private logs, build output, or credentials in issues or commits.
+
+## Privacy and safety
+
+iPhoneMagic is designed to be local-first and does not require a cloud account.
+It writes to the connected device only when the user starts an explicit
+operation. Contact merging and phone-side deletion are review-oriented rather
+than silent. Nevertheless, this is device-management software: test with
+non-critical data and maintain an independent backup.
+
+## Reverse-engineering notes and branding
+
+The protocol and database notes are collected in [`ANALYSIS.md`](ANALYSIS.md).
+The reusable logo, wordmarks, app mark, GitHub avatar, and 1280 × 640 social
+preview are in [`branding/`](branding/); see the [brand pack guide](branding/README.md)
+for palette, variants, and clear-space guidance.
+
+## License
+
+The repository is public while the project is being prepared for its first
+stable release. Licensing and release-policy decisions will be documented here
+before the stable release.
