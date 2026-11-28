@@ -73,19 +73,38 @@ sudo apt install ./gui/src-tauri/target/release/bundle/deb/iPhoneMagic_0.1.0_amd
 
 Runtime dependencies on Debian/Ubuntu/Kali include:
 
+The generated `.deb` declares the required runtime packages, including
+`usbmuxd`, so installing it with `apt` installs them automatically. An internet
+connection or configured Debian package mirror is required for dependencies that
+are not already installed.
+
+Keep the iPhone unlocked, trusted, and connected by USB while performing device
+operations.
+
+## Troubleshooting installation
+
+If `apt` reports that a dependency cannot be found, refresh the package index
+and retry:
+
 ```sh
-sudo apt install usbmuxd libwebkit2gtk-4.1-0 libgtk-3-0 \
-  libayatana-appindicator3-1 librsvg2-common
+sudo apt update
+sudo apt install ./gui/src-tauri/target/release/bundle/deb/iPhoneMagic_0.1.0_amd64.deb
 ```
 
-`usbmuxd` must be running and the user may need to be in the `plugdev` group:
+If the application opens but cannot see the iPhone, check that `usbmuxd` is
+installed and running:
+
+```sh
+systemctl status usbmuxd
+sudo systemctl enable --now usbmuxd
+```
+
+Some Debian-family systems restrict USB device access to the `plugdev` group.
+If required, add the current user and then log out and back in:
 
 ```sh
 sudo usermod -aG plugdev "$USER"
 ```
-
-Log out and back in after changing group membership. Keep the iPhone unlocked,
-trusted, and connected by USB while performing device operations.
 
 ## Build from source
 
