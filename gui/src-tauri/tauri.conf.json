@@ -36,7 +36,8 @@
           "libayatana-appindicator3-1",
           "librsvg2-common",
           "usbmuxd"
-        ]
+        ],
+        "postInstallScript": "scripts/post-install.sh"
       }
     }
   }

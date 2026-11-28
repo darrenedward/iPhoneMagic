@@ -81,6 +81,11 @@ are not already installed.
 Keep the iPhone unlocked, trusted, and connected by USB while performing device
 operations.
 
+The package installs an Applications-menu launcher and the branded icon. When
+the package manager identifies the logged-in desktop user, it also creates a
+matching shortcut on that user's Desktop. Desktop environments that hide
+desktop icons will still show iPhoneMagic in the Applications menu.
+
 ## Troubleshooting installation
 
 If `apt` reports that a dependency cannot be found, refresh the package index
