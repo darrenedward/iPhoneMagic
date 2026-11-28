@@ -91,8 +91,19 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: radi
 .stat-icon.indigo { color: var(--blue); background: rgba(83,109,255,.12); }
 .stat-icon.gold { color: var(--gold); background: rgba(213,157,58,.14); }
 .stat-icon svg { width: 19px; height: 19px; stroke-width: 1.7; }
+.stat-copy { min-width: 0; flex: 1; }
 .stat b { display: block; font-size: 13.5px; margin: 1px 0 3px; }
-.stat span { font-size: 12px; color: var(--muted); }
+.stat-description { display: block; font-size: 12px; color: var(--muted); }
+.stat-counts { margin-top: 9px; }
+.stat-count-labels, .stat-count-values { display: grid; grid-template-columns: 1fr 1fr; }
+.stat-count-labels { padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.stat-count-labels span { color: var(--muted); font-size: 10px; }
+.stat-count-labels span + span, .stat-count-values strong + strong { padding-left: 12px; border-left: 1px solid var(--line); }
+.stat-count-values { padding-top: 5px; }
+.stat-count-values strong { color: var(--muted); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+.stat-total span { color: var(--muted); font-size: 10px; }
+.stat-total strong { color: var(--muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .grid2 { display: grid; grid-template-columns: minmax(320px, 440px) 1fr; gap: 14px; align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .col { display: flex; flex-direction: column; }
@@ -106,12 +117,23 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: radi
 .settings-section-head p { grid-column: 2; margin: 1px 0 0; }
 .settings-section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .settings-section-grid .card { min-width: 0; }
+.setting-check { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; cursor: pointer; }
+.setting-check input { margin-top: 3px; flex: none; accent-color: var(--blue); }
+.setting-check span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.setting-check strong { color: var(--ink); font-size: 13px; }
+.setting-check small { color: var(--muted); font-size: 12px; line-height: 1.45; }
 .music-add-options { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
 .music-add-options input, .music-add-options select { min-width: 0; width: 100%; }
 .add-folder-button { margin-top: 10px; }
 .info-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .info-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .info-table td:first-child { color: var(--muted); width: 40%; }
+.device-battery { margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--line); }
+.device-battery-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; color: var(--muted); font-size: 12px; }
+.device-battery-head strong { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+.device-battery-track { position: relative; height: 12px; overflow: hidden; border: 1px solid rgba(12,26,48,.08); border-radius: 999px; background: linear-gradient(90deg, #d65b67 0%, #e5a03b 46%, #1cae9c 100%); box-shadow: inset 0 1px 2px rgba(12,26,48,.08); }
+.device-battery-remaining { position: absolute; inset: 0 0 0 auto; width: 100%; background: rgba(247,250,253,.92); transition: width .3s ease; }
+.device-battery-status { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; }
 
 /* two-way sync review */
 .sync-card { min-height: 520px; }
@@ -223,8 +245,17 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: radi
 .photo-panel-copy .hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .photo-head-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; max-width: 68%; }
 .photo-head-actions .hint { white-space: nowrap; }
+.photo-view-controls { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.photo-view-button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; box-shadow: none; font-size: 11px; }
+.photo-view-button svg { width: 14px; height: 14px; stroke-width: 1.8; }
+.photo-view-button.active { background: var(--surface); color: var(--blue); box-shadow: var(--shadow-sm); }
+.photo-size-control { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.photo-size-control input { width: 72px; accent-color: var(--blue); }
+.photo-size-control output { min-width: 44px; color: var(--ink); font-size: 10px; }
 .photo-selection-bar { display: flex; align-items: center; min-height: 40px; padding: 10px 22px; border-top: 1px solid var(--line);
                       border-bottom: 1px solid var(--line); background: #fbfdff; }
+.photo-select-all { display: inline-flex; align-items: center; gap: 7px; flex: none; color: var(--ink); font-size: 11px; font-weight: 700; cursor: pointer; }
+.photo-select-all input { margin: 0; accent-color: var(--blue); }
 .photo-panel .track-wrap { margin: 16px 22px 22px; }
 .photo-panel .output { margin: 0 22px 22px; }
 .photo-table td { vertical-align: middle; }
@@ -238,6 +269,19 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: radi
 .photo-path { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .photo-size { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .photo-sync-card .photo-thumb { width: 44px; height: 34px; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 16px 22px 22px; background: var(--field); }
+.photo-grid[data-size="small"] { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 9px; }
+.photo-grid[data-size="large"] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.photo-grid[data-size="extra-large"] { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.photo-tile { position: relative; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.photo-tile:hover { border-color: rgba(83,109,255,.42); box-shadow: var(--shadow-md); }
+.photo-tile-check { position: absolute; top: 12px; left: 12px; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: rgba(255,255,255,.9); box-shadow: 0 2px 7px rgba(12,26,48,.18); cursor: pointer; }
+.photo-tile-check input { margin: 0; }
+.photo-tile-preview { width: 100%; aspect-ratio: 4 / 3; height: auto; border-radius: 8px; }
+.photo-tile-preview img { object-fit: contain; }
+.photo-tile-name { margin: 8px 2px 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12px; font-weight: 700; }
+.photo-tile-meta { margin: 0 2px; color: var(--muted); font-size: 11px; }
+.photo-grid-empty { grid-column: 1 / -1; min-height: 180px; display: grid; place-items: center; color: var(--muted); text-align: center; }
 .photo-sync-mode { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .photo-sync-mode select { min-width: 228px; padding: 7px 9px; font-size: 12px; }
 
@@ -597,6 +641,7 @@ button.ghost .spin { border-color: rgba(25,39,58,.3); border-top-color: var(--in
   .phone-selection-bar { padding-inline: 14px; }
   .photo-panel-head { flex-direction: column; }
   .photo-head-actions { width: 100%; max-width: none; justify-content: flex-start; }
+  .photo-view-controls { flex-wrap: wrap; }
   .photo-panel .track-wrap { margin-inline: 14px; }
   .photo-panel .output { margin-inline: 14px; }
   .photo-selection-bar { padding-inline: 14px; }

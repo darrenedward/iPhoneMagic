@@ -305,6 +305,15 @@ fn parse_bool_text(value: &str) -> Option<bool> {
     }
 }
 
+fn plist_scalar_text(value: &plist::Value) -> Option<String> {
+    value
+        .as_string()
+        .map(str::to_owned)
+        .or_else(|| value.as_boolean().map(|value| value.to_string()))
+        .or_else(|| value.as_signed_integer().map(|value| value.to_string()))
+        .or_else(|| value.as_unsigned_integer().map(|value| value.to_string()))
+}
+
 fn plist_string_list(value: Option<&plist::Value>) -> Vec<String> {
     value
         .and_then(plist::Value::as_array)
@@ -428,26 +437,61 @@ fn external_contact_source_report(udid: &str) -> Option<serde_json::Value> {
     Some(contact_source_report(&value))
 }
 
-/// iOS 26 can return an empty battery domain through the Rust Lockdown
-/// adapter even though the standard device-info query still exposes it.  Use
-/// that installed compatibility tool only as an optional fallback; the app's
-/// normal transport remains entirely Rust-based.
-fn external_battery_status(udid: &str) -> Option<bool> {
+/// iOS can return an empty battery domain through the Rust Lockdown adapter.
+/// Use the installed compatibility tool as an optional fallback so the GUI
+/// can still distinguish a full connected phone from a disconnected one.
+#[derive(Default)]
+struct ExternalBatteryStatus {
+    battery_level: Option<String>,
+    charging: Option<bool>,
+    external_connected: Option<bool>,
+    fully_charged: Option<bool>,
+}
+
+impl ExternalBatteryStatus {
+    fn value(&self, key: &str) -> Option<&str> {
+        match key {
+            "BatteryCurrentCapacity" | "BatteryLevel" => self.battery_level.as_deref(),
+            "ExternalConnected" => self.external_connected.map(|value| if value { "true" } else { "false" }),
+            "FullyCharged" => self.fully_charged.map(|value| if value { "true" } else { "false" }),
+            _ => None,
+        }
+    }
+}
+
+fn external_battery_status(udid: &str) -> Option<ExternalBatteryStatus> {
     let output = std::process::Command::new("ideviceinfo")
         .args([
             "-u",
             udid,
             "-q",
             "com.apple.mobile.battery",
-            "-k",
-            "BatteryIsCharging",
         ])
         .output()
         .ok()?;
     if !output.status.success() {
         return None;
     }
-    parse_bool_text(&String::from_utf8_lossy(&output.stdout))
+    let mut battery = ExternalBatteryStatus::default();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let Some((key, value)) = line.split_once(": ") else {
+            continue;
+        };
+        match key {
+            "BatteryCurrentCapacity" | "BatteryLevel" => {
+                battery.battery_level = Some(value.trim().to_string())
+            }
+            "BatteryIsCharging" => battery.charging = parse_bool_text(value),
+            "ExternalConnected" => battery.external_connected = parse_bool_text(value),
+            "FullyCharged" => battery.fully_charged = parse_bool_text(value),
+            _ => {}
+        }
+    }
+    (battery.battery_level.is_some()
+        || battery.charging.is_some()
+        || battery.external_connected.is_some()
+        || battery.fully_charged.is_some())
+    .then_some(battery)
 }
 
 /// Expand files/directories into a sorted list of supported audio files.
@@ -512,37 +556,51 @@ async fn main() -> anyhow::Result<()> {
                         .get_value(Some(key), None)
                         .await
                         .ok()
-                        .and_then(|x| {
-                            x.as_string()
-                                .map(str::to_owned)
-                                .or_else(|| x.as_boolean().map(|v| v.to_string()))
-                                .or_else(|| x.as_signed_integer().map(|v| v.to_string()))
-                                .or_else(|| x.as_unsigned_integer().map(|v| v.to_string()))
-                        })
+                        .and_then(|x| plist_scalar_text(&x))
                         .unwrap_or_default();
                     if writeln!(out, "{key}: {v}").is_err() {
                         break; // reader went away (e.g. `| head`)
                     }
                 }
-                let mut charging = ld
+                let battery = ld
                     .get_value(None, Some("com.apple.mobile.battery"))
                     .await
-                    .ok()
+                    .ok();
+                let battery_values = battery.as_ref().and_then(|value| value.as_dictionary());
+                let external_battery = external_battery_status(&link.udid);
+                for key in [
+                    "BatteryCurrentCapacity",
+                    "BatteryLevel",
+                    "ExternalConnected",
+                    "FullyCharged",
+                ] {
+                    if let Some(value) = battery_values
+                        .and_then(|values| values.get(key))
+                        .and_then(plist_scalar_text)
+                        .or_else(|| {
+                            external_battery
+                                .as_ref()
+                                .and_then(|values| values.value(key))
+                                .map(str::to_owned)
+                        })
+                    {
+                        if writeln!(out, "{key}: {value}").is_err() {
+                            return Ok(());
+                        }
+                    }
+                }
+                let mut charging = battery_values
+                    .and_then(|values| values.get("BatteryIsCharging"))
                     .and_then(|value| {
                         value
-                            .as_dictionary()
-                            .and_then(|values| values.get("BatteryIsCharging"))
-                            .and_then(|value| {
-                                value
-                                    .as_string()
-                                    .and_then(parse_bool_text)
-                                    .or_else(|| value.as_boolean())
-                                    .or_else(|| value.as_signed_integer().map(|v| v != 0))
-                                    .or_else(|| value.as_unsigned_integer().map(|v| v != 0))
-                            })
+                            .as_string()
+                            .and_then(parse_bool_text)
+                            .or_else(|| value.as_boolean())
+                            .or_else(|| value.as_signed_integer().map(|v| v != 0))
+                            .or_else(|| value.as_unsigned_integer().map(|v| v != 0))
                     });
                 if charging.is_none() {
-                    charging = external_battery_status(&link.udid);
+                    charging = external_battery.as_ref().and_then(|battery| battery.charging);
                 }
                 if let Some(charging) = charging {
                     if writeln!(out, "BatteryIsCharging: {charging}").is_err() {

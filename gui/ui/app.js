@@ -14,6 +14,9 @@ let musicFolder = null;
 let phoneLoaded = false;
 let devicePresent = false;
 let devicePollInFlight = false;
+let overviewCountsInFlight = false;
+let openOnConnect = false;
+let openingOnConnect = false;
 
 const SUBTITLES = {
   overview: 'Overview', music: 'Music', photos: 'Photos',
@@ -208,6 +211,53 @@ function endProgress() {
   setTimeout(() => { $('sb-progress').hidden = true; }, 1200);
 }
 
+function renderOverviewCount(id, value) {
+  const node = $(id);
+  if (!node) return;
+  node.textContent = Number.isFinite(Number(value)) ? Number(value).toLocaleString() : '—';
+}
+
+function renderOverviewTotal(id, local, phone) {
+  const node = $(id);
+  if (!node) return;
+  const localCount = Number(local);
+  const phoneCount = Number(phone);
+  node.textContent = Number.isFinite(localCount) && Number.isFinite(phoneCount)
+    ? (localCount + phoneCount).toLocaleString()
+    : '—';
+}
+
+function renderOverviewCounts(counts) {
+  renderOverviewCount('overview-music-local', counts?.local_music);
+  renderOverviewCount('overview-music-phone', counts?.phone_music);
+  renderOverviewTotal('overview-music-total', counts?.local_music, counts?.phone_music);
+  renderOverviewCount('overview-photos-local', counts?.local_photos);
+  renderOverviewCount('overview-photos-phone', counts?.phone_photos);
+  renderOverviewTotal('overview-photos-total', counts?.local_photos, counts?.phone_photos);
+  renderOverviewCount('overview-contacts-local', counts?.local_contacts);
+  renderOverviewCount('overview-contacts-phone', counts?.phone_contacts);
+  renderOverviewTotal('overview-contacts-total', counts?.local_contacts, counts?.phone_contacts);
+}
+
+async function refreshOverviewCounts() {
+  if (overviewCountsInFlight) return;
+  overviewCountsInFlight = true;
+  try {
+    const photosDir = await core.invoke('get_photos_folder').catch(() => null);
+    const counts = await core.invoke('overview_counts', {
+      musicDir: musicFolder,
+      photosDir,
+      contactsDir,
+      includePhone: devicePresent,
+    });
+    renderOverviewCounts(counts);
+  } catch (error) {
+    console.warn('Could not refresh Overview library counts', error);
+  } finally {
+    overviewCountsInFlight = false;
+  }
+}
+
 const evt = window.__TAURI__.event;
 evt.listen('add-progress', (e) => {
   const { done, total, file } = e.payload;
@@ -226,12 +276,13 @@ async function pollDevice() {
     const wasPresent = devicePresent;
     devicePresent = !!s.present;
     if (s.present && !wasPresent) window.dispatchEvent(new Event('device-connected'));
+    if (s.present !== wasPresent) void refreshOverviewCounts();
     $('pill-text').textContent = s.present
       ? `${s.name || 'iPhone'} · ${s.model || 'connected'}`
-      : 'no phone detected';
+      : 'Not connected';
     $('pill-dot').className = 'dot ' + (s.present ? 'ok' : 'err');
     $('sb-dot').className = 'dot ' + (s.present ? 'ok' : 'err');
-    $('sb-text').textContent = s.present ? 'Phone connected.' : 'Connect and unlock the phone.';
+    $('sb-text').textContent = s.present ? devicePowerLabel(s) : 'Not connected.';
     const rows = $('dev-rows');
     if (!rows) return;
     rows.textContent = '';
@@ -239,7 +290,8 @@ async function pollDevice() {
       const facts = [
         ['Name', s.name], ['Model', s.model], ['iOS', s.version],
         ['UDID', s.udid],
-        ['Charging', s.charging === true ? 'yes' : s.charging === false ? 'no' : 'unknown'],
+        ['Battery', Number.isFinite(Number(s.battery_level)) ? `${s.battery_level}%` : 'unknown'],
+        ['Power', devicePowerLabel(s)],
       ];
       for (const [k, v] of facts) {
         if (v === undefined || v === null || v === '') continue;
@@ -254,9 +306,59 @@ async function pollDevice() {
       tr.append(td);
       rows.append(tr);
     }
+    renderDeviceBattery(s);
   } catch { /* device_status can fail while services settle */ }
   finally { devicePollInFlight = false; }
 }
+
+function devicePowerLabel(status) {
+  if (!status?.present) return 'Not connected';
+  const level = Number.isFinite(Number(status.battery_level)) ? ` · ${status.battery_level}%` : '';
+  if (status.charging === true) return `Charging${level}`;
+  if (status.external_connected === true && status.fully_charged === true) return `Connected · fully charged${level}`;
+  if (status.external_connected === true) return `Connected · not charging${level}`;
+  return `Connected · not charging${level}`;
+}
+
+function renderDeviceBattery(status) {
+  const panel = $('device-battery');
+  if (!panel) return;
+  if (!status?.present) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const percent = Number(status.battery_level);
+  const hasLevel = Number.isFinite(percent);
+  $('device-battery-percent').textContent = hasLevel ? `${percent}%` : '—';
+  $('device-battery-status').textContent = hasLevel
+    ? devicePowerLabel(status)
+    : `${devicePowerLabel(status)} · battery level unavailable`;
+  const bar = $('device-battery-bar');
+  const remaining = $('device-battery-remaining');
+  bar.hidden = !hasLevel;
+  if (hasLevel) {
+    const level = Math.max(0, Math.min(100, percent));
+    bar.setAttribute('aria-valuenow', String(level));
+    remaining.style.width = `${100 - level}%`;
+  }
+}
+
+window.addEventListener('device-connected', async () => {
+  if (!openOnConnect || openingOnConnect) return;
+  openingOnConnect = true;
+  try {
+    await core.invoke('focus_main_window');
+    document.querySelector('.nav-row[data-page="overview"]')?.click();
+    toast('iPhone connected — iPhoneMagic is ready.');
+  } catch (error) {
+    console.warn('Could not focus iPhoneMagic after connection', error);
+  } finally {
+    openingOnConnect = false;
+  }
+});
+
+window.addEventListener('photos-folder-changed', () => void refreshOverviewCounts());
 
 /* ---------- navigation ---------- */
 
@@ -272,6 +374,7 @@ document.querySelectorAll('.nav-row').forEach((r) => {
     }
     if (r.dataset.page === 'contacts') window.dispatchEvent(new Event('contacts-page-opened'));
     if (r.dataset.page === 'settings') window.dispatchEvent(new Event('contacts-settings-opened'));
+    if (r.dataset.page === 'overview') void refreshOverviewCounts();
   };
 });
 
@@ -301,6 +404,8 @@ async function loadSettings() {
   catch { musicFolder = null; }
   try { contactsDir = await core.invoke('get_contacts_folder'); }
   catch { contactsDir = null; }
+  try { openOnConnect = !!(await core.invoke('get_open_on_connect')); }
+  catch { openOnConnect = false; }
   if (!musicFolder) musicFolder = null;
   if (!contactsDir) contactsDir = null;
   $('st-folder').textContent = musicFolder || 'not set';
@@ -309,6 +414,8 @@ async function loadSettings() {
     ? `folder: ${musicFolder}` : 'not set — choose it in Settings';
   $('sync-folder').textContent = `folder: ${musicFolder || 'not set'}`;
   $('music-folder-hint').textContent = musicFolder ? `· ${musicFolder}` : '';
+  const openOnConnectToggle = $('st-open-on-connect');
+  if (openOnConnectToggle) openOnConnectToggle.checked = openOnConnect;
 }
 
 $('st-pick').onclick = () => busy($('st-pick'), async () => {
@@ -317,6 +424,7 @@ $('st-pick').onclick = () => busy($('st-pick'), async () => {
   await core.invoke('set_music_folder', { path: dir });
   await loadSettings();
   window.dispatchEvent(new Event('music-folder-changed'));
+  void refreshOverviewCounts();
 });
 
 $('st-contacts-pick').onclick = () => busy($('st-contacts-pick'), async () => {
@@ -326,15 +434,36 @@ $('st-contacts-pick').onclick = () => busy($('st-contacts-pick'), async () => {
   contactsDir = dir;
   $('st-contacts-folder').textContent = dir;
   window.dispatchEvent(new Event('contacts-folder-changed'));
+  void refreshOverviewCounts();
   toast('Contacts folder saved.');
 });
+
+$('st-open-on-connect').onchange = async (event) => {
+  const toggle = event.currentTarget;
+  const requested = toggle.checked;
+  toggle.disabled = true;
+  try {
+    await core.invoke('set_open_on_connect', { enabled: requested });
+    openOnConnect = requested;
+    toast(requested
+      ? 'Auto-open enabled. iPhoneMagic will open when an iPhone connects.'
+      : 'Auto-open disabled.');
+  } catch (error) {
+    toggle.checked = !requested;
+    openOnConnect = !requested;
+    themedAlert(String(error), { title: 'Could not save connection setting' });
+  } finally {
+    toggle.disabled = false;
+  }
+};
 
 /* ---------- startup ---------- */
 
 async function initializeApp() {
   await loadSettings();
   window.dispatchEvent(new Event('music-folder-ready'));
-  pollDevice();
+  await pollDevice();
+  void refreshOverviewCounts();
   setInterval(pollDevice, 4000);
 }
 

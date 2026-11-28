@@ -36,15 +36,52 @@
         <div class="hero-foot"><span><svg aria-hidden="true"><use href="icons.svg#icon-spark"></use></svg> Built for the details</span><span class="hero-foot-sep"></span><span>Private by default</span></div>
       </div>
       <div class="stats">
-        <div class="stat"><div class="stat-icon"><svg aria-hidden="true"><use href="icons.svg#icon-music"></use></svg></div><div><b>Music</b><span>Browse, repair artwork, sort, playlist, and sync.</span></div></div>
-        <div class="stat"><div class="stat-icon indigo"><svg aria-hidden="true"><use href="icons.svg#icon-photos"></use></svg></div><div><b>Photos</b><span>Import the camera roll or send photos back.</span></div></div>
-        <div class="stat"><div class="stat-icon gold"><svg aria-hidden="true"><use href="icons.svg#icon-contact"></use></svg></div><div><b>Contacts</b><span>Back up contacts as vCard and CSV.</span></div></div>
+        <div class="stat">
+          <div class="stat-icon"><svg aria-hidden="true"><use href="icons.svg#icon-music"></use></svg></div>
+          <div class="stat-copy">
+            <b>Music</b><span class="stat-description">Browse, repair artwork, sort, playlist, and sync.</span>
+            <div class="stat-counts" aria-label="Music library counts" aria-live="polite">
+              <div class="stat-count-labels"><span>Local</span><span>Phone</span></div>
+              <div class="stat-count-values"><strong id="overview-music-local">—</strong><strong id="overview-music-phone">—</strong></div>
+            </div>
+            <div class="stat-total"><span>Combined total</span><strong id="overview-music-total">—</strong></div>
+          </div>
+        </div>
+        <div class="stat">
+          <div class="stat-icon indigo"><svg aria-hidden="true"><use href="icons.svg#icon-photos"></use></svg></div>
+          <div class="stat-copy">
+            <b>Photos</b><span class="stat-description">Import the camera roll or send photos back.</span>
+            <div class="stat-counts" aria-label="Photo library counts" aria-live="polite">
+              <div class="stat-count-labels"><span>Local</span><span>Phone</span></div>
+              <div class="stat-count-values"><strong id="overview-photos-local">—</strong><strong id="overview-photos-phone">—</strong></div>
+            </div>
+            <div class="stat-total"><span>Combined total</span><strong id="overview-photos-total">—</strong></div>
+          </div>
+        </div>
+        <div class="stat">
+          <div class="stat-icon gold"><svg aria-hidden="true"><use href="icons.svg#icon-contact"></use></svg></div>
+          <div class="stat-copy">
+            <b>Contacts</b><span class="stat-description">Back up contacts as vCard and CSV.</span>
+            <div class="stat-counts" aria-label="Contact library counts" aria-live="polite">
+              <div class="stat-count-labels"><span>Local</span><span>Phone</span></div>
+              <div class="stat-count-values"><strong id="overview-contacts-local">—</strong><strong id="overview-contacts-phone">—</strong></div>
+            </div>
+            <div class="stat-total"><span>Combined total</span><strong id="overview-contacts-total">—</strong></div>
+          </div>
+        </div>
       </div>
       <div class="card" style="margin-top:14px">
         <h2>Device</h2>
         <table class="info-table"><tbody id="dev-rows">
           <tr><td colspan="2" class="hint">no phone detected — connect via USB and unlock</td></tr>
         </tbody></table>
+        <div class="device-battery" id="device-battery" hidden aria-live="polite">
+          <div class="device-battery-head"><span>Battery</span><strong id="device-battery-percent">—</strong></div>
+          <div class="device-battery-track" id="device-battery-bar" role="progressbar" aria-label="iPhone battery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="device-battery-remaining" id="device-battery-remaining"></div>
+          </div>
+          <span class="device-battery-status" id="device-battery-status">Battery level unavailable</span>
+        </div>
       </div>
     </div>
 
@@ -285,7 +322,7 @@
             <div class="photo-panel-copy">
               <div class="eyebrow photo-eyebrow">IPHONE PHOTOS</div>
               <h2 id="photo-phone-title">All photos</h2>
-              <p class="hint" id="photo-phone-subtitle">Browse the phone Library as a list, with optional thumbnails.</p>
+              <p class="hint" id="photo-phone-subtitle">Browse the phone Library in Details view, with previews and file information.</p>
             </div>
             <div class="photo-head-actions">
               <span class="hint" id="photo-phone-count">not loaded</span>
@@ -293,22 +330,28 @@
               <select id="photo-album-target" aria-label="Album for selected photos"><option value="">Add to album…</option></select>
               <button class="ghost" id="photo-album-add" type="button" disabled>Add to album</button>
               <button class="ghost" id="photo-album-remove" type="button" hidden disabled>Remove from album</button>
-              <button class="ghost" id="photo-phone-view" type="button">Show thumbnails</button>
+              <div class="photo-view-controls" data-photo-view-controls="phone" role="group" aria-label="Phone photo view">
+                <button class="ghost photo-view-button active" id="photo-phone-details" type="button" aria-pressed="true" title="Show photo details"><svg aria-hidden="true"><use href="icons.svg#icon-list"></use></svg><span>Details</span></button>
+                <button class="ghost photo-view-button" id="photo-phone-icons" type="button" aria-pressed="false" title="Show photo icons"><svg aria-hidden="true"><use href="icons.svg#icon-grid"></use></svg><span>Icons</span></button>
+                <label class="photo-size-control" for="photo-phone-size"><span>Icon size</span><input id="photo-phone-size" type="range" min="0" max="3" step="1" value="1" aria-label="Phone photo icon size"><output id="photo-phone-size-label">Medium</output></label>
+              </div>
               <button class="ghost" id="photo-phone-refresh" type="button">Refresh</button>
               <button class="act" id="photo-phone-pull" type="button">Download to folder</button>
             </div>
           </div>
           <div class="photo-selection-bar">
+            <label class="photo-select-all" for="photo-phone-all"><input type="checkbox" id="photo-phone-all" aria-label="Select all phone photos" /><span>Select all</span></label>
             <span class="hint" id="photo-phone-hint">Refresh to load the phone camera roll.</span>
           </div>
           <div class="track-wrap photo-table-wrap">
-            <table class="track-table photo-table">
+            <table class="track-table photo-table" id="photo-phone-table">
               <thead><tr>
-                <th class="c-check"><input type="checkbox" id="photo-phone-all" aria-label="Select all phone photos" /></th>
+                <th class="c-check"></th>
                 <th class="c-num">#</th><th class="c-photo-preview">Preview</th><th>Photo</th><th>Size</th><th>Location</th>
               </tr></thead>
               <tbody id="photo-phone-rows"><tr><td colspan="6" class="hint">Refresh to load the phone camera roll.</td></tr></tbody>
             </table>
+            <div class="photo-grid" id="photo-phone-grid" data-size="medium" hidden role="list" aria-label="Phone photos"></div>
           </div>
           <pre class="output mini" id="photo-phone-out" hidden></pre>
           </div>
@@ -326,21 +369,29 @@
             <div class="photo-head-actions">
               <span class="hint" id="photo-local-count">not loaded</span>
               <span class="hint" id="photo-local-selected">no selection</span>
+              <button class="danger" id="photo-local-trash" type="button" disabled>Move selected to Trash</button>
+              <div class="photo-view-controls" data-photo-view-controls="local" role="group" aria-label="Local photo view">
+                <button class="ghost photo-view-button active" id="photo-local-details" type="button" aria-pressed="true" title="Show photo details"><svg aria-hidden="true"><use href="icons.svg#icon-list"></use></svg><span>Details</span></button>
+                <button class="ghost photo-view-button" id="photo-local-icons" type="button" aria-pressed="false" title="Show photo icons"><svg aria-hidden="true"><use href="icons.svg#icon-grid"></use></svg><span>Icons</span></button>
+                <label class="photo-size-control" for="photo-local-size"><span>Icon size</span><input id="photo-local-size" type="range" min="0" max="3" step="1" value="1" aria-label="Local photo icon size"><output id="photo-local-size-label">Medium</output></label>
+              </div>
               <button class="ghost" id="photo-local-refresh" type="button">Refresh</button>
               <button class="act" id="photo-local-push" type="button">Send folder to phone</button>
             </div>
           </div>
           <div class="photo-selection-bar">
+            <label class="photo-select-all" for="photo-local-all"><input type="checkbox" id="photo-local-all" aria-label="Select all local photos" /><span>Select all</span></label>
             <span class="hint" id="photo-local-hint">Choose a local photos folder in Settings to begin.</span>
           </div>
           <div class="track-wrap photo-table-wrap">
-            <table class="track-table photo-table">
+            <table class="track-table photo-table" id="photo-local-table">
               <thead><tr>
-                <th class="c-check"><input type="checkbox" id="photo-local-all" aria-label="Select all local photos" /></th>
+                <th class="c-check"></th>
                 <th class="c-num">#</th><th class="c-photo-preview">Preview</th><th>Photo</th><th>Size</th><th>Path</th>
               </tr></thead>
               <tbody id="photo-local-rows"><tr><td colspan="6" class="hint">Choose a local photos folder in Settings.</td></tr></tbody>
             </table>
+            <div class="photo-grid" id="photo-local-grid" data-size="medium" hidden role="list" aria-label="Local photos"></div>
           </div>
           <pre class="output mini" id="photo-local-out" hidden></pre>
         </div>
@@ -561,6 +612,16 @@
             <p class="hint">App behavior and local-first information.</p>
           </div>
           <div class="settings-section-grid">
+            <div class="card">
+              <h2>Open on iPhone connection</h2>
+              <label class="setting-check" for="st-open-on-connect">
+                <input id="st-open-on-connect" type="checkbox">
+                <span>
+                  <strong>Open iPhoneMagic when an iPhone connects</strong>
+                  <small>Opt in to a small per-user monitor. It runs only while enabled and does not start with the app by default.</small>
+                </span>
+              </label>
+            </div>
             <div class="card">
               <h2>About sync</h2>
               <p class="hint">Sync is additive by default — a file missing on one side is copied to the other; nothing is deleted unless you explicitly remove it.</p>

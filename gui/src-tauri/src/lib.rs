@@ -147,7 +147,10 @@ fn run_command_with_timeout(
                 let _ = child.wait();
                 let _ = stdout_reader.join();
                 let _ = stderr_reader.join();
-                return Err(format!("{timeout_context} after {} seconds", timeout.as_secs()));
+                return Err(format!(
+                    "{timeout_context} after {} seconds",
+                    timeout.as_secs()
+                ));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(250)),
             Err(error) => {
@@ -187,6 +190,19 @@ struct DeviceStatus {
     version: Option<String>,
     udid: Option<String>,
     charging: Option<bool>,
+    battery_level: Option<u8>,
+    external_connected: Option<bool>,
+    fully_charged: Option<bool>,
+}
+
+#[derive(serde::Serialize)]
+struct OverviewCounts {
+    local_music: Option<usize>,
+    phone_music: Option<usize>,
+    local_photos: Option<usize>,
+    phone_photos: Option<usize>,
+    local_contacts: Option<usize>,
+    phone_contacts: Option<usize>,
 }
 
 fn parse_device_info(text: &str) -> DeviceStatus {
@@ -197,6 +213,9 @@ fn parse_device_info(text: &str) -> DeviceStatus {
         version: None,
         udid: None,
         charging: None,
+        battery_level: None,
+        external_connected: None,
+        fully_charged: None,
     };
     for line in text.split("\n[stderr]\n").next().unwrap_or("").lines() {
         let (key, value) = match line.split_once(": ") {
@@ -216,6 +235,23 @@ fn parse_device_info(text: &str) -> DeviceStatus {
                     _ => None,
                 }
             }
+            "BatteryCurrentCapacity" | "BatteryLevel" => {
+                status.battery_level = value.parse::<u8>().ok().map(|level| level.min(100));
+            }
+            "ExternalConnected" => {
+                status.external_connected = match value.to_ascii_lowercase().as_str() {
+                    "true" | "yes" | "1" => Some(true),
+                    "false" | "no" | "0" => Some(false),
+                    _ => None,
+                }
+            }
+            "FullyCharged" => {
+                status.fully_charged = match value.to_ascii_lowercase().as_str() {
+                    "true" | "yes" | "1" => Some(true),
+                    "false" | "no" | "0" => Some(false),
+                    _ => None,
+                }
+            }
             _ => {}
         }
     }
@@ -230,14 +266,19 @@ async fn device_status() -> Result<DeviceStatus, String> {
             Duration::from_secs(10),
             "device status query timed out",
         );
-        Ok(output.map(|text| parse_device_info(&text)).unwrap_or(DeviceStatus {
-            present: false,
-            name: None,
-            model: None,
-            version: None,
-            udid: None,
-            charging: None,
-        }))
+        Ok(output
+            .map(|text| parse_device_info(&text))
+            .unwrap_or(DeviceStatus {
+                present: false,
+                name: None,
+                model: None,
+                version: None,
+                udid: None,
+                charging: None,
+                battery_level: None,
+                external_connected: None,
+                fully_charged: None,
+            }))
     })
     .await
 }
@@ -268,6 +309,18 @@ mod tests {
         let status = parse_device_info("DeviceName: Darren's iPhone\n");
 
         assert_eq!(status.charging, None);
+    }
+
+    #[test]
+    fn distinguishes_full_connected_phone_from_not_connected() {
+        let status = parse_device_info(
+            "DeviceName: Darren's iPhone\nBatteryCurrentCapacity: 100\nBatteryIsCharging: false\nExternalConnected: true\nFullyCharged: true\n",
+        );
+
+        assert_eq!(status.battery_level, Some(100));
+        assert_eq!(status.charging, Some(false));
+        assert_eq!(status.external_connected, Some(true));
+        assert_eq!(status.fully_charged, Some(true));
     }
 
     #[test]
@@ -340,7 +393,9 @@ mod tests {
 
     #[test]
     fn explains_contact_backup_storage_failure_without_leaking_paths() {
-        let message = friendly_contacts_error("ErrorCode 105: Insufficient free disk space at /tmp/private-backup");
+        let message = friendly_contacts_error(
+            "ErrorCode 105: Insufficient free disk space at /tmp/private-backup",
+        );
 
         assert!(message.contains("not enough free space"));
         assert!(!message.contains("/tmp/private-backup"));
@@ -355,10 +410,9 @@ mod tests {
 
     #[test]
     fn parses_live_phone_contacts_json_and_ignores_stderr() {
-        let contacts = parse_phone_contacts_json(
-            "[]\n[stderr]\nmobilesync: session finished cleanly\n",
-        )
-        .expect("live contact JSON should parse");
+        let contacts =
+            parse_phone_contacts_json("[]\n[stderr]\nmobilesync: session finished cleanly\n")
+                .expect("live contact JSON should parse");
 
         assert_eq!(contacts, serde_json::json!([]));
     }
@@ -375,6 +429,203 @@ async fn device_present() -> Result<bool, String> {
 fn config_file() -> Result<PathBuf, String> {
     let home = std::env::var("HOME").map_err(|_| "HOME not set")?;
     Ok(PathBuf::from(home).join(".config/iphonemagic-gui/config"))
+}
+
+fn open_on_connect_file() -> Result<PathBuf, String> {
+    Ok(config_file()?.with_file_name("open-on-connect"))
+}
+
+fn device_monitor_lock_file() -> Result<PathBuf, String> {
+    Ok(config_file()?.with_file_name("device-monitor.pid"))
+}
+
+fn device_monitor_autostart_file() -> Result<PathBuf, String> {
+    let home = std::env::var("HOME").map_err(|_| "HOME not set")?;
+    Ok(PathBuf::from(home)
+        .join(".config")
+        .join("autostart")
+        .join("iPhoneMagic-device-monitor.desktop"))
+}
+
+fn open_on_connect_enabled() -> Result<bool, String> {
+    let path = open_on_connect_file()?;
+    match std::fs::read_to_string(path) {
+        Ok(value) => Ok(value.trim() == "true"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("read connection setting: {error}")),
+    }
+}
+
+fn write_device_monitor_autostart(enabled: bool) -> Result<(), String> {
+    let path = device_monitor_autostart_file()?;
+    if !enabled {
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("remove device monitor autostart: {error}")),
+        }
+        return Ok(());
+    }
+
+    std::fs::create_dir_all(path.parent().ok_or("bad autostart path")?)
+        .map_err(|error| format!("create autostart directory: {error}"))?;
+    let contents = "[Desktop Entry]\nType=Application\nName=iPhoneMagic device monitor\nComment=Open iPhoneMagic when an iPhone connects\nExec=iphonemagic-gui --device-monitor\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n";
+    std::fs::write(path, contents)
+        .map_err(|error| format!("write device monitor autostart: {error}"))
+}
+
+fn device_monitor_process_exists(pid: u32) -> bool {
+    let cmdline = match std::fs::read(PathBuf::from("/proc").join(pid.to_string()).join("cmdline"))
+    {
+        Ok(value) => String::from_utf8_lossy(&value).replace('\0', " "),
+        Err(_) => return false,
+    };
+    cmdline.contains("iphonemagic-gui") && cmdline.contains("--device-monitor")
+}
+
+fn acquire_device_monitor_lock() -> Result<Option<PathBuf>, String> {
+    let path = device_monitor_lock_file()?;
+    std::fs::create_dir_all(path.parent().ok_or("bad monitor lock path")?)
+        .map_err(|error| format!("create monitor config directory: {error}"))?;
+
+    for _ in 0..2 {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                use std::io::Write;
+                file.write_all(std::process::id().to_string().as_bytes())
+                    .map_err(|error| format!("write monitor lock: {error}"))?;
+                return Ok(Some(path));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                let pid = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|value| value.trim().parse::<u32>().ok());
+                if pid.is_some_and(device_monitor_process_exists) {
+                    return Ok(None);
+                }
+                let _ = std::fs::remove_file(&path);
+            }
+            Err(error) => return Err(format!("create monitor lock: {error}")),
+        }
+    }
+    Ok(None)
+}
+
+fn gui_process_is_running() -> bool {
+    let entries = match std::fs::read_dir("/proc") {
+        Ok(entries) => entries,
+        Err(_) => return false,
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name();
+        if name.to_string_lossy().parse::<u32>().is_err() {
+            return false;
+        }
+        let cmdline = match std::fs::read(entry.path().join("cmdline")) {
+            Ok(value) => String::from_utf8_lossy(&value).replace('\0', " "),
+            Err(_) => return false,
+        };
+        cmdline.contains("iphonemagic-gui") && !cmdline.contains("--device-monitor")
+    })
+}
+
+fn monitor_device_is_present() -> bool {
+    run_cli_with_timeout(
+        &["info"],
+        Duration::from_secs(10),
+        "device monitor status query timed out",
+    )
+    .map(|text| parse_device_info(&text).present)
+    .unwrap_or(false)
+}
+
+fn start_device_monitor() -> Result<(), String> {
+    if !open_on_connect_enabled()? {
+        return Ok(());
+    }
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("locate iPhoneMagic executable: {error}"))?;
+    Command::new(executable)
+        .arg("--device-monitor")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("start device monitor: {error}"))
+}
+
+/// Runs outside the Tauri window process when the user opts into opening the
+/// app on USB connection. It stays local to the current desktop user and is
+/// deliberately quiet while the setting is disabled.
+pub fn run_device_monitor() {
+    let lock_path = match acquire_device_monitor_lock() {
+        Ok(Some(path)) => path,
+        Ok(None) | Err(_) => return,
+    };
+
+    let mut was_present = false;
+    loop {
+        if !open_on_connect_enabled().unwrap_or(false) {
+            break;
+        }
+
+        let present = monitor_device_is_present();
+        if present && !was_present && !gui_process_is_running() {
+            if let Ok(executable) = std::env::current_exe() {
+                let _ = Command::new(executable)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn();
+            }
+        }
+        was_present = present;
+        std::thread::sleep(Duration::from_secs(4));
+    }
+
+    let _ = std::fs::remove_file(lock_path);
+}
+
+#[tauri::command]
+fn get_open_on_connect() -> Result<bool, String> {
+    open_on_connect_enabled()
+}
+
+#[tauri::command]
+fn set_open_on_connect(enabled: bool) -> Result<(), String> {
+    let file = open_on_connect_file()?;
+    std::fs::create_dir_all(file.parent().ok_or("bad config path")?)
+        .map_err(|error| format!("create connection config directory: {error}"))?;
+    std::fs::write(&file, if enabled { "true\n" } else { "false\n" })
+        .map_err(|error| format!("write connection setting: {error}"))?;
+    write_device_monitor_autostart(enabled)?;
+    if enabled {
+        if let Err(error) = start_device_monitor() {
+            let _ = std::fs::write(&file, "false\n");
+            let _ = write_device_monitor_autostart(false);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    window
+        .show()
+        .map_err(|error| format!("show main window: {error}"))?;
+    window
+        .set_focus()
+        .map_err(|error| format!("focus main window: {error}"))
 }
 
 #[tauri::command]
@@ -565,7 +816,12 @@ fn collect_matching_files(root: &std::path::Path, depth: usize, out: &mut Vec<Pa
 
 fn command_exists(command: &str) -> bool {
     Command::new("sh")
-        .args(["-c", "command -v \"$1\" >/dev/null 2>&1", "iphonemagic", command])
+        .args([
+            "-c",
+            "command -v \"$1\" >/dev/null 2>&1",
+            "iphonemagic",
+            command,
+        ])
         .status()
         .map(|status| status.success())
         .unwrap_or(false)
@@ -576,10 +832,16 @@ fn desktop_file_exists(names: &[&str]) -> bool {
     if let Some(data_home) = xdg_path("XDG_DATA_HOME", ".local/share") {
         roots.push(data_home.join("applications"));
     }
-    let data_dirs = std::env::var("XDG_DATA_DIRS")
-        .unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-    roots.extend(data_dirs.split(':').map(|dir| PathBuf::from(dir).join("applications")));
-    names.iter().any(|name| roots.iter().any(|root| root.join(name).is_file()))
+    let data_dirs =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    roots.extend(
+        data_dirs
+            .split(':')
+            .map(|dir| PathBuf::from(dir).join("applications")),
+    );
+    names
+        .iter()
+        .any(|name| roots.iter().any(|root| root.join(name).is_file()))
 }
 
 fn detected_contact_sources() -> Vec<ContactSource> {
@@ -722,6 +984,7 @@ fn selected_local_file(path: &str, dir: &str) -> Result<PathBuf, String> {
 const PHOTO_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "heic", "heif", "webp", "gif", "mov", "mp4",
 ];
+const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "mp4"];
 
 #[derive(Clone, serde::Serialize)]
 struct PhotoRecord {
@@ -746,6 +1009,41 @@ fn is_photo_path(path: &std::path::Path) -> bool {
         .and_then(|ext| ext.to_str())
         .map(|ext| PHOTO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
         .unwrap_or(false)
+}
+
+fn is_audio_path(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn count_local_files(
+    root: &std::path::Path,
+    predicate: fn(&std::path::Path) -> bool,
+) -> Result<usize, String> {
+    let mut count = 0;
+    for entry in std::fs::read_dir(root).map_err(|e| format!("read media folder: {e}"))? {
+        let entry = entry.map_err(|e| format!("read media entry: {e}"))?;
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|e| format!("inspect media entry: {e}"))?;
+        if file_type.is_dir() {
+            count += count_local_files(&path, predicate)?;
+        } else if file_type.is_file() && predicate(&path) {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn count_local_files_if_configured(
+    dir: Option<&str>,
+    predicate: fn(&std::path::Path) -> bool,
+) -> Option<usize> {
+    let dir = dir.filter(|value| !value.trim().is_empty())?;
+    count_local_files(std::path::Path::new(dir), predicate).ok()
 }
 
 fn collect_local_photo_files(
@@ -963,6 +1261,48 @@ async fn trash_local(path: String, dir: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn trash_local_photos(paths: Vec<String>, dir: String) -> Result<String, String> {
+    run_blocking(move || {
+        if paths.is_empty() {
+            return Err("select at least one local photo first".into());
+        }
+        let root = std::fs::canonicalize(&dir).map_err(|e| format!("photo folder: {e}"))?;
+        let mut files = Vec::new();
+        for path in paths {
+            let file = std::fs::canonicalize(&path).map_err(|e| format!("photo file: {e}"))?;
+            if !file.starts_with(&root) || !file.is_file() {
+                return Err("a selected photo is outside the configured photo folder".into());
+            }
+            if !files.iter().any(|existing: &PathBuf| existing == &file) {
+                files.push(file);
+            }
+        }
+
+        let mut command = Command::new("gio");
+        command.arg("trash");
+        for file in &files {
+            command.arg(file);
+        }
+        let output = command
+            .output()
+            .map_err(|e| format!("move photos to Trash: {e}"))?;
+        if !output.status.success() {
+            let reason = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if reason.is_empty() {
+                "move photos to Trash failed".into()
+            } else {
+                format!("move photos to Trash failed: {reason}")
+            });
+        }
+        Ok(format!(
+            "Moved {} photo(s) to the system Trash.",
+            files.len()
+        ))
+    })
+    .await
+}
+
+#[tauri::command]
 async fn music_list_tsv() -> Result<String, String> {
     run_cli_async(vec!["list".into(), "--tsv".into()]).await
 }
@@ -970,6 +1310,60 @@ async fn music_list_tsv() -> Result<String, String> {
 #[tauri::command]
 async fn local_list(dir: String) -> Result<String, String> {
     run_cli_async(vec!["local".into(), "--artwork".into(), "--".into(), dir]).await
+}
+
+#[tauri::command]
+async fn overview_counts(
+    music_dir: Option<String>,
+    photos_dir: Option<String>,
+    contacts_dir: Option<String>,
+    include_phone: bool,
+) -> Result<OverviewCounts, String> {
+    run_blocking(move || {
+        let local_music = count_local_files_if_configured(music_dir.as_deref(), is_audio_path);
+        let local_photos = count_local_files_if_configured(photos_dir.as_deref(), is_photo_path);
+        let local_contacts = contacts_dir
+            .as_deref()
+            .filter(|dir| !dir.trim().is_empty())
+            .and_then(|dir| read_contacts_json(std::path::Path::new(dir)).ok())
+            .map(|contacts| contacts.len());
+
+        let (phone_music, phone_photos, phone_contacts) = if include_phone {
+            let phone_music = run_cli(&["list", "--tsv"]).ok().map(|text| {
+                stdout_only(&text)
+                    .lines()
+                    .filter(|line| !line.trim().is_empty())
+                    .count()
+            });
+            let phone_photos = run_cli(&["photos", "--list"])
+                .ok()
+                .map(|text| parse_phone_photo_list(&text).len());
+
+            let mut args = vec!["contacts-list".to_string()];
+            if let Some(dir) = contacts_dir.as_deref().filter(|dir| !dir.trim().is_empty()) {
+                args.extend(["--state-dir".to_string(), dir.to_string()]);
+            }
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            let phone_contacts = run_cli(&refs)
+                .ok()
+                .and_then(|text| parse_phone_contacts_json(&text).ok())
+                .and_then(|contacts| contacts.as_array().map(Vec::len));
+
+            (phone_music, phone_photos, phone_contacts)
+        } else {
+            (None, None, None)
+        };
+
+        Ok(OverviewCounts {
+            local_music,
+            phone_music,
+            local_photos,
+            phone_photos,
+            local_contacts,
+            phone_contacts,
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1337,7 +1731,13 @@ fn parse_photo_albums(text: &str) -> Vec<PhotoAlbum> {
                 let uuid = fields.next().map(str::to_string);
                 let count = fields.next().and_then(|value| value.parse().ok());
                 if let (Some(id), Some(title), Some(uuid), Some(count)) = (id, title, uuid, count) {
-                    albums.push(PhotoAlbum { id, title, uuid, count, photo_ids: Vec::new() });
+                    albums.push(PhotoAlbum {
+                        id,
+                        title,
+                        uuid,
+                        count,
+                        photo_ids: Vec::new(),
+                    });
                 }
             }
             Some("MEMBER") => {
@@ -1374,11 +1774,20 @@ async fn photos_album_create(title: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn photos_album_delete(id: i64) -> Result<String, String> {
-    run_cli_async(vec!["photos".into(), "--album-delete".into(), id.to_string()]).await
+    run_cli_async(vec![
+        "photos".into(),
+        "--album-delete".into(),
+        id.to_string(),
+    ])
+    .await
 }
 
 async fn photos_album_membership(id: i64, files: Vec<String>, add: bool) -> Result<String, String> {
-    let mut args = vec!["photos".into(), if add { "--album-add" } else { "--album-remove" }.into(), id.to_string()];
+    let mut args = vec![
+        "photos".into(),
+        if add { "--album-add" } else { "--album-remove" }.into(),
+        id.to_string(),
+    ];
     for file in files {
         args.push("--file".into());
         args.push(file);
@@ -1623,7 +2032,12 @@ fn parse_contact_device_source(text: &str) -> Result<serde_json::Value, String> 
     }
     let source: serde_json::Value =
         serde_json::from_str(payload).map_err(|e| format!("parse phone contact source: {e}"))?;
-    if !source.is_object() || source.get("source").and_then(|value| value.as_str()).is_none() {
+    if !source.is_object()
+        || source
+            .get("source")
+            .and_then(|value| value.as_str())
+            .is_none()
+    {
         return Err("phone contact source query returned an invalid result".into());
     }
     Ok(source)
@@ -1665,8 +2079,7 @@ fn friendly_contacts_error(error: &str) -> String {
 
 fn friendly_contacts_apply_error(error: &str) -> String {
     let lower = error.to_ascii_lowercase();
-    if lower.contains("deleting contacts over mobilesync")
-        || lower.contains("nothing was applied")
+    if lower.contains("deleting contacts over mobilesync") || lower.contains("nothing was applied")
     {
         return "The active iPhoneMagic CLI rejected a phone-contact deletion. Restart iPhoneMagic so it uses the current CLI build; normal two-way sync does not delete phone contacts, and no changes were applied.".into();
     }
@@ -1684,11 +2097,7 @@ fn friendly_contacts_apply_error(error: &str) -> String {
         || lower.contains("device socket")
         || lower.contains("close_notify")
     {
-        let detail = error
-            .split("\n[stderr]\n")
-            .last()
-            .unwrap_or(error)
-            .trim();
+        let detail = error.split("\n[stderr]\n").last().unwrap_or(error).trim();
         return format!(
             "The iPhone closed or rejected the contact write session; this does not prove the phone was locked. Keep it awake and connected, then retry after reviewing the write plan. MobileSync detail: {}",
             if detail.is_empty() { "no additional device detail" } else { detail }
@@ -1796,14 +2205,21 @@ async fn contacts_apply(edits: serde_json::Value, dir: String) -> Result<String,
 async fn contacts_local_list(dir: String) -> Result<serde_json::Value, String> {
     run_blocking(move || {
         let file = std::path::PathBuf::from(dir).join("contacts.json");
-        if !file.is_file() { return Ok(serde_json::Value::Array(Vec::new())); }
-        serde_json::from_slice(&std::fs::read(file).map_err(|e| format!("read contacts.json: {e}"))?)
-            .map_err(|e| format!("parse contacts.json: {e}"))
-    }).await
+        if !file.is_file() {
+            return Ok(serde_json::Value::Array(Vec::new()));
+        }
+        serde_json::from_slice(
+            &std::fs::read(file).map_err(|e| format!("read contacts.json: {e}"))?,
+        )
+        .map_err(|e| format!("parse contacts.json: {e}"))
+    })
+    .await
 }
 
 fn write_contacts_json(root: &std::path::Path, contacts: &serde_json::Value) -> Result<(), String> {
-    if !contacts.is_array() { return Err("contacts must be an array".into()); }
+    if !contacts.is_array() {
+        return Err("contacts must be an array".into());
+    }
     std::fs::create_dir_all(root).map_err(|e| format!("create contacts folder: {e}"))?;
     let temp = root.join("contacts.json.tmp");
     std::fs::write(
@@ -1818,7 +2234,9 @@ fn write_contacts_json(root: &std::path::Path, contacts: &serde_json::Value) -> 
 
 fn read_contacts_json(root: &std::path::Path) -> Result<Vec<serde_json::Value>, String> {
     let file = root.join("contacts.json");
-    if !file.is_file() { return Ok(Vec::new()); }
+    if !file.is_file() {
+        return Ok(Vec::new());
+    }
     let value: serde_json::Value = serde_json::from_slice(
         &std::fs::read(file).map_err(|e| format!("read contacts.json: {e}"))?,
     )
@@ -1835,7 +2253,8 @@ async fn contacts_save(dir: String, contacts: serde_json::Value) -> Result<Strin
         let root = std::path::PathBuf::from(&dir);
         write_contacts_json(&root, &contacts)?;
         Ok(format!("saved contacts.json in {}", root.display()))
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1847,16 +2266,18 @@ async fn contacts_save_one(dir: String, contact: serde_json::Value) -> Result<St
             .ok_or_else(|| "contact must have a numeric id".to_string())?;
         let root = std::path::PathBuf::from(&dir);
         let mut contacts = read_contacts_json(&root)?;
-        if let Some(existing) = contacts.iter_mut().find(|candidate| {
-            candidate.get("id").and_then(serde_json::Value::as_i64) == Some(id)
-        }) {
+        if let Some(existing) = contacts
+            .iter_mut()
+            .find(|candidate| candidate.get("id").and_then(serde_json::Value::as_i64) == Some(id))
+        {
             *existing = contact;
         } else {
             contacts.push(contact);
         }
         write_contacts_json(&root, &serde_json::Value::Array(contacts))?;
         Ok(format!("saved contact {id} in {}", root.display()))
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1865,33 +2286,51 @@ async fn contacts_delete_one(dir: String, id: i64) -> Result<String, String> {
         let root = std::path::PathBuf::from(&dir);
         let mut contacts = read_contacts_json(&root)?;
         let before = contacts.len();
-        contacts.retain(|contact| {
-            contact.get("id").and_then(serde_json::Value::as_i64) != Some(id)
-        });
+        contacts
+            .retain(|contact| contact.get("id").and_then(serde_json::Value::as_i64) != Some(id));
         let deleted = contacts.len() != before;
         write_contacts_json(&root, &serde_json::Value::Array(contacts))?;
         if !deleted {
-            return Ok(format!("contact {id} was already absent from {}", root.display()));
+            return Ok(format!(
+                "contact {id} was already absent from {}",
+                root.display()
+            ));
         }
         Ok(format!("deleted contact {id} from {}", root.display()))
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
 async fn contacts_export(dir: String, format: String) -> Result<String, String> {
     let source = std::path::PathBuf::from(&dir).join("contacts.json");
-    if !source.is_file() { return Err("save the contact workspace before exporting".into()); }
+    if !source.is_file() {
+        return Err("save the contact workspace before exporting".into());
+    }
     run_cli_async(vec![
-        "contacts".into(), "--out".into(), dir, "--source-json".into(), source.to_string_lossy().into_owned(),
-        "--format".into(), format,
-    ]).await
+        "contacts".into(),
+        "--out".into(),
+        dir,
+        "--source-json".into(),
+        source.to_string_lossy().into_owned(),
+        "--format".into(),
+        format,
+    ])
+    .await
 }
 
 #[tauri::command]
 async fn contacts_import(dir: String, file: String) -> Result<String, String> {
     run_cli_async(vec![
-        "contacts".into(), "--out".into(), dir, "--import".into(), file, "--format".into(), "json".into(),
-    ]).await
+        "contacts".into(),
+        "--out".into(),
+        dir,
+        "--import".into(),
+        file,
+        "--format".into(),
+        "json".into(),
+    ])
+    .await
 }
 
 #[tauri::command]
@@ -1900,16 +2339,18 @@ async fn contacts_import_source(dir: String, source: ContactSource) -> Result<St
         return Err(source.detail);
     }
     match source.kind.as_str() {
-        "thunderbird-sqlite" => run_cli_async(vec![
-            "contacts".into(),
-            "--out".into(),
-            dir,
-            "--thunderbird".into(),
-            source.path,
-            "--format".into(),
-            "json".into(),
-        ])
-        .await,
+        "thunderbird-sqlite" => {
+            run_cli_async(vec![
+                "contacts".into(),
+                "--out".into(),
+                dir,
+                "--thunderbird".into(),
+                source.path,
+                "--format".into(),
+                "json".into(),
+            ])
+            .await
+        }
         _ => Err(format!("unsupported contact provider: {}", source.provider)),
     }
 }
@@ -1954,6 +2395,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             device_status,
             device_present,
+            get_open_on_connect,
+            set_open_on_connect,
+            focus_main_window,
             get_music_folder,
             set_music_folder,
             get_photos_folder,
@@ -1973,8 +2417,10 @@ pub fn run() {
             phone_audio_cleanup,
             phone_audio_bytes,
             trash_local,
+            trash_local_photos,
             music_list_tsv,
             local_list,
+            overview_counts,
             artwork_repair,
             export_pids,
             remove_pids,

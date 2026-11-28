@@ -8,7 +8,12 @@ let phoneAlbumSearch = '';
 let localPhotos = [];
 let phonePhotoSelection = new Set();
 let localPhotoSelection = new Set();
-let phonePhotoViewMode = 'names';
+const PHOTO_VIEW_SIZES = ['small', 'medium', 'large', 'extra-large'];
+const PHOTO_VIEW_LABELS = ['Small', 'Medium', 'Large', 'Extra large'];
+const photoViews = {
+  phone: loadPhotoView('phone'),
+  local: loadPhotoView('local'),
+};
 let phonePhotoCacheDir = null;
 const phonePhotoCachedPaths = new Set();
 let phoneThumbnailObserver = null;
@@ -20,6 +25,51 @@ let photoSyncIsRunning = false;
 const localPhotoSources = new Map();
 
 const PHOTO_IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'gif']);
+
+function loadPhotoView(kind) {
+  const fallback = { mode: 'details', size: 'medium' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(`iphonemagic-photo-view-${kind}`) || 'null');
+    return {
+      mode: saved?.mode === 'icons' ? 'icons' : fallback.mode,
+      size: PHOTO_VIEW_SIZES.includes(saved?.size) ? saved.size : fallback.size,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function savePhotoView(kind) {
+  try { localStorage.setItem(`iphonemagic-photo-view-${kind}`, JSON.stringify(photoViews[kind])); } catch { /* optional preference */ }
+}
+
+function photoViewSizeIndex(kind) {
+  return PHOTO_VIEW_SIZES.indexOf(photoViews[kind].size);
+}
+
+function updatePhotoViewControls(kind) {
+  const view = photoViews[kind];
+  const prefix = kind === 'phone' ? 'photo-phone' : 'photo-local';
+  const details = $(`${prefix}-details`);
+  const icons = $(`${prefix}-icons`);
+  const slider = $(`${prefix}-size`);
+  const label = $(`${prefix}-size-label`);
+  details.classList.toggle('active', view.mode === 'details');
+  icons.classList.toggle('active', view.mode === 'icons');
+  details.setAttribute('aria-pressed', String(view.mode === 'details'));
+  icons.setAttribute('aria-pressed', String(view.mode === 'icons'));
+  slider.value = String(photoViewSizeIndex(kind));
+  slider.disabled = view.mode !== 'icons';
+  label.textContent = PHOTO_VIEW_LABELS[photoViewSizeIndex(kind)];
+}
+
+function setPhotoView(kind, changes) {
+  Object.assign(photoViews[kind], changes);
+  savePhotoView(kind);
+  updatePhotoViewControls(kind);
+  if (kind === 'phone') renderPhonePhotos();
+  else renderLocalPhotos();
+}
 
 function photoExtension(photo) {
   return String(photo.name || '').split('.').pop().toLowerCase();
@@ -184,7 +234,6 @@ function resetPhoneThumbnailObserver() {
     clearTimeout(phoneThumbnailBatchTimer);
     phoneThumbnailBatchTimer = null;
   }
-  if (phonePhotoViewMode !== 'thumbnails') return;
   if ('IntersectionObserver' in window) {
     phoneThumbnailObserver = new IntersectionObserver((entries) => {
       entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
@@ -202,8 +251,7 @@ function resetPhoneThumbnailObserver() {
 }
 
 function bindPhoneThumbnailCells() {
-  if (phonePhotoViewMode !== 'thumbnails') return;
-  const cells = document.querySelectorAll('#photo-phone-rows .photo-thumb[data-phone-photo-id]');
+  const cells = document.querySelectorAll('#photo-phone-rows .photo-thumb[data-phone-photo-id], #photo-phone-grid .photo-thumb[data-phone-photo-id]');
   cells.forEach((thumb) => {
     const photo = phonePhotos.find((item) => item.id === thumb.dataset.phonePhotoId);
     const image = thumb.querySelector('img');
@@ -222,19 +270,16 @@ function bindPhoneThumbnailCells() {
   if (!phoneThumbnailObserver) schedulePhoneThumbnailBatch();
 }
 
-function photoThumbCell(photo, sourceKind, showThumbnail = true, lazyPhone = false) {
-  const td = el('td', 'c-photo-preview');
+function photoThumbElement(photo, sourceKind, showThumbnail = true, lazyPhone = false) {
   const thumb = el('div', 'photo-thumb');
   if (!showThumbnail) {
     thumb.textContent = '—';
-    td.append(thumb);
-    return td;
+    return thumb;
   }
   if (sourceKind === 'phone' && lazyPhone) thumb.dataset.phonePhotoId = photo.id;
   if (!isPhotoImage(photo)) {
     thumb.textContent = 'Video';
-    td.append(thumb);
-    return td;
+    return thumb;
   }
   thumb.classList.add('loading');
   const image = document.createElement('img');
@@ -246,7 +291,6 @@ function photoThumbCell(photo, sourceKind, showThumbnail = true, lazyPhone = fal
     thumb.textContent = 'No preview';
   };
   thumb.append(image);
-  td.append(thumb);
   if (sourceKind === 'phone') {
     if (phonePhotoCachedPaths.has(photo.path)) {
       void resolvePhotoSource(photo, 'phone').then((source) => {
@@ -258,7 +302,7 @@ function photoThumbCell(photo, sourceKind, showThumbnail = true, lazyPhone = fal
       image.remove();
       thumb.textContent = '—';
     }
-    return td;
+    return thumb;
   }
   void resolvePhotoSource(photo, sourceKind).then((source) => {
     if (!source) throw new Error('no photo source');
@@ -269,6 +313,12 @@ function photoThumbCell(photo, sourceKind, showThumbnail = true, lazyPhone = fal
     image.remove();
     thumb.textContent = 'No preview';
   });
+  return thumb;
+}
+
+function photoThumbCell(photo, sourceKind, showThumbnail = true, lazyPhone = false) {
+  const td = el('td', 'c-photo-preview');
+  td.append(photoThumbElement(photo, sourceKind, showThumbnail, lazyPhone));
   return td;
 }
 
@@ -302,13 +352,53 @@ function photoPathCell(value) {
   return td;
 }
 
+function renderPhotoGrid(gridId, photos, sourceKind, selection) {
+  const grid = $(gridId);
+  grid.textContent = '';
+  grid.dataset.size = photoViews[sourceKind].size;
+  if (!photos.length) {
+    grid.append(el('div', 'photo-grid-empty', 'No photos to display.'));
+    return;
+  }
+  photos.forEach((photo) => {
+    const tile = el('article', 'photo-tile');
+    tile.dataset.photoId = photo.id;
+    const checkLabel = el('label', 'photo-tile-check');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = selection.has(photo.id);
+    check.setAttribute('aria-label', `Select ${photo.name || 'photo'}`);
+    checkLabel.append(check);
+    const preview = photoThumbElement(photo, sourceKind, true, sourceKind === 'phone');
+    preview.classList.add('photo-tile-preview');
+    const name = el('div', 'photo-tile-name', photo.name || 'Unnamed photo');
+    name.title = photo.name || '';
+    const meta = el('div', 'photo-tile-meta', formatPhotoSize(photo.size));
+    tile.append(checkLabel, preview, name, meta);
+    grid.append(tile);
+  });
+}
+
+function updatePhotoPane(kind) {
+  const prefix = kind === 'phone' ? 'photo-phone' : 'photo-local';
+  const view = photoViews[kind];
+  $(`${prefix}-table`).hidden = view.mode === 'icons';
+  $(`${prefix}-grid`).hidden = view.mode !== 'icons';
+  $(`${prefix}-grid`).dataset.size = view.size;
+  updatePhotoViewControls(kind);
+}
+
 function renderPhonePhotos() {
   resetPhoneThumbnailObserver();
   const photos = visiblePhonePhotos();
   const album = currentPhoneAlbum();
   const body = $('photo-phone-rows');
+  const grid = $('photo-phone-grid');
   body.textContent = '';
-  if (!photos.length) {
+  grid.textContent = '';
+  if (photoViews.phone.mode === 'icons') {
+    renderPhotoGrid('photo-phone-grid', photos, 'phone', phonePhotoSelection);
+  } else if (!photos.length) {
     body.append(photoEmptyRow(album ? `No Library photos are currently linked to “${album.title}”.` : 'No photos found on the phone.'));
   } else {
     photos.forEach((photo, index) => {
@@ -323,7 +413,7 @@ function renderPhonePhotos() {
       tr.append(
         checkTd,
         el('td', 'c-num', String(index + 1)),
-        photoThumbCell(photo, 'phone', phonePhotoViewMode === 'thumbnails', true),
+        photoThumbCell(photo, 'phone', true, true),
         photoNameCell(photo),
         el('td', 'photo-size', formatPhotoSize(photo.size)),
         photoPathCell(photo.path)
@@ -338,21 +428,27 @@ function renderPhonePhotos() {
   $('photo-phone-title').textContent = album ? album.title : 'All photos';
   $('photo-phone-subtitle').textContent = album
     ? 'Album membership is independent of the Library; removing a photo here will not delete it.'
-    : 'Browse the phone Library as a list, with optional thumbnails.';
+    : photoViews.phone.mode === 'icons'
+      ? 'Browse the phone Library visually; select photos before adding them to an album.'
+      : 'Browse the phone Library in Details view, with previews and file information.';
   $('photo-phone-hint').textContent = photos.length
-    ? (phonePhotoViewMode === 'thumbnails'
-      ? 'Thumbnails are loaded from a temporary local cache; the phone originals are unchanged.'
-      : 'Names-only mode is fast. Choose “Show thumbnails” when you want visual previews.')
+    ? 'Thumbnails are loaded from a temporary local cache; the phone originals are unchanged.'
     : (album ? 'Select All photos, then tick photos to add them to an album.' : 'Refresh to load the phone Library.');
   setCheckStates(photos.length, selected, $('photo-phone-all'));
   renderPhotoAlbumTarget();
-  $('photo-phone-view').textContent = phonePhotoViewMode === 'thumbnails' ? 'Names only' : 'Show thumbnails';
+  updatePhotoPane('phone');
 }
 
 function renderLocalPhotos() {
   const body = $('photo-local-rows');
+  const grid = $('photo-local-grid');
   body.textContent = '';
-  if (!photoFolder) {
+  grid.textContent = '';
+  if (photoViews.local.mode === 'icons') {
+    if (!photoFolder) grid.append(el('div', 'photo-grid-empty', 'Choose a local photos folder in Settings.'));
+    else if (!localPhotos.length) grid.append(el('div', 'photo-grid-empty', 'No supported photos found in the selected folder.'));
+    else renderPhotoGrid('photo-local-grid', localPhotos, 'local', localPhotoSelection);
+  } else if (!photoFolder) {
     body.append(photoEmptyRow('Choose a local photos folder in Settings.'));
   } else if (!localPhotos.length) {
     body.append(photoEmptyRow('No supported photos found in the selected folder.'));
@@ -380,14 +476,23 @@ function renderLocalPhotos() {
   $('photo-local-count').textContent = `${localPhotos.length} photo${localPhotos.length === 1 ? '' : 's'}`;
   const selected = localPhotoSelection.size;
   $('photo-local-selected').textContent = selected ? `${selected} selected` : 'no selection';
+  const trash = $('photo-local-trash');
+  trash.disabled = !selected;
+  trash.textContent = selected ? `Move ${selected} to Trash` : 'Move selected to Trash';
+  trash.title = selected
+    ? `Move ${selected} selected local photo${selected === 1 ? '' : 's'} to the system Trash`
+    : 'Select one or more local photos first.';
   $('photo-local-folder').textContent = photoFolder || 'not set — choose a folder in Settings';
   $('photo-local-hint').textContent = photoFolder
-    ? 'Local photos are read recursively from the folder configured in Settings.'
+    ? photoViews.local.mode === 'icons'
+      ? 'Select photos visually, then use the phone or sync actions when you are ready.'
+      : 'Local photos are read recursively from the folder configured in Settings.'
     : 'Choose a local photos folder in Settings to begin.';
   setCheckStates(localPhotos.length, selected, $('photo-local-all'));
+  updatePhotoPane('local');
 }
 
-async function refreshPhonePhotos({ loadThumbnails = phonePhotoViewMode === 'thumbnails' } = {}) {
+async function refreshPhonePhotos({ loadThumbnails = true } = {}) {
   [phonePhotos, phoneAlbums] = await Promise.all([
     core.invoke('photos_phone_list'),
     loadPhotoAlbums(),
@@ -585,6 +690,7 @@ $('st-photos-pick').onclick = () => busy($('st-photos-pick'), async () => {
   $('photo-folder-hint').textContent = `· ${dir}`;
   $('photo-sync-folder').textContent = `folder: ${dir}`;
   await refreshLocalPhotos();
+  window.dispatchEvent(new Event('photos-folder-changed'));
   toast('Photos folder saved.');
 });
 
@@ -610,10 +716,19 @@ $('photo-phone-refresh').onclick = () => busy($('photo-phone-refresh'), async ()
   log($('photo-phone-out'), `Loaded ${phonePhotos.length} phone photo(s).`);
 });
 
-$('photo-phone-view').onclick = () => {
-  phonePhotoViewMode = phonePhotoViewMode === 'thumbnails' ? 'names' : 'thumbnails';
-  renderPhonePhotos();
-};
+function bindPhotoViewControls(kind) {
+  const prefix = kind === 'phone' ? 'photo-phone' : 'photo-local';
+  $(`${prefix}-details`).onclick = () => setPhotoView(kind, { mode: 'details' });
+  $(`${prefix}-icons`).onclick = () => setPhotoView(kind, { mode: 'icons' });
+  $(`${prefix}-size`).oninput = (event) => {
+    const index = Math.max(0, Math.min(PHOTO_VIEW_SIZES.length - 1, Number(event.currentTarget.value)));
+    setPhotoView(kind, { size: PHOTO_VIEW_SIZES[index] });
+  };
+  updatePhotoViewControls(kind);
+}
+
+bindPhotoViewControls('phone');
+bindPhotoViewControls('local');
 
 function askPhotoAlbumName() {
   return new Promise((resolve) => {
@@ -709,6 +824,31 @@ $('photo-phone-pull').onclick = () => busy($('photo-phone-pull'), async () => {
 
 $('photo-local-refresh').onclick = () => busy($('photo-local-refresh'), refreshLocalPhotos);
 
+$('photo-local-trash').onclick = async () => {
+  if (!photoFolder || !localPhotoSelection.size) return;
+  const selected = localPhotos.filter((photo) => localPhotoSelection.has(photo.id));
+  if (!selected.length) return;
+  if (!await themedConfirm(
+    `Move ${selected.length} selected local photo${selected.length === 1 ? '' : 's'} to the system Trash? They will disappear from this local library, but will not be removed from the iPhone.`,
+    { title: 'Move local photos to Trash', confirmLabel: 'Move to Trash', kind: 'error' },
+  )) return;
+  await busy($('photo-local-trash'), async () => {
+    try {
+      const out = await core.invoke('trash_local_photos', {
+        paths: selected.map((photo) => photo.path),
+        dir: photoFolder,
+      });
+      localPhotoSelection.clear();
+      log($('photo-local-out'), out);
+      toast(out);
+      await refreshLocalPhotos();
+    } catch (error) {
+      log($('photo-local-out'), String(error), true);
+      toast(`Could not move local photos to Trash: ${String(error)}`, 'err');
+    }
+  });
+};
+
 $('photo-local-push').onclick = () => busy($('photo-local-push'), async () => {
   if (!photoFolder) { await themedAlert('Choose a local photos folder in Settings first.', { title: 'Photos folder required' }); return; }
   if (!await themedConfirm('Send all photos in the configured local folder to the phone camera roll?', {
@@ -727,6 +867,13 @@ $('photo-phone-rows').addEventListener('change', (event) => {
   renderPhonePhotos();
 });
 
+$('photo-phone-grid').addEventListener('change', (event) => {
+  if (event.target.type !== 'checkbox') return;
+  const id = event.target.closest('.photo-tile').dataset.photoId;
+  if (event.target.checked) phonePhotoSelection.add(id); else phonePhotoSelection.delete(id);
+  renderPhonePhotos();
+});
+
 $('photo-phone-all').onchange = () => {
   phonePhotoSelection.clear();
   if ($('photo-phone-all').checked) visiblePhonePhotos().forEach((photo) => phonePhotoSelection.add(photo.id));
@@ -736,6 +883,13 @@ $('photo-phone-all').onchange = () => {
 $('photo-local-rows').addEventListener('change', (event) => {
   if (event.target.type !== 'checkbox') return;
   const id = event.target.closest('tr').dataset.photoId;
+  if (event.target.checked) localPhotoSelection.add(id); else localPhotoSelection.delete(id);
+  renderLocalPhotos();
+});
+
+$('photo-local-grid').addEventListener('change', (event) => {
+  if (event.target.type !== 'checkbox') return;
+  const id = event.target.closest('.photo-tile').dataset.photoId;
   if (event.target.checked) localPhotoSelection.add(id); else localPhotoSelection.delete(id);
   renderLocalPhotos();
 });

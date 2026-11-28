@@ -86,6 +86,11 @@ the package manager identifies the logged-in desktop user, it also creates a
 matching shortcut on that user's Desktop. Desktop environments that hide
 desktop icons will still show iPhoneMagic in the Applications menu.
 
+The app also has an optional **Open iPhoneMagic when an iPhone connects**
+setting. It is disabled by default. When enabled, iPhoneMagic creates a
+per-user desktop-session monitor; disabling the setting removes that monitor.
+No USB listener or background launcher is installed unless the user opts in.
+
 ## Troubleshooting installation
 
 If `apt` reports that a dependency cannot be found, refresh the package index
