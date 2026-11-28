@@ -540,10 +540,15 @@ audio { display: none; }
 .ui-dialog-actions button { min-width: 92px; }
 .ui-dialog-backdrop { backdrop-filter: blur(2px); }
 .contact-sync-progress-dialog { width: min(620px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 32px)); display: flex; flex-direction: column; gap: 10px; }
+.music-add-progress-dialog { width: min(620px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 32px)); display: flex; flex-direction: column; gap: 10px; }
 .contact-sync-progress-dialog h2.contact-sync-progress-title { margin: 0; color: var(--ink); font-size: 19px; letter-spacing: -.25px; text-transform: none; }
+.music-add-progress-dialog h2.music-add-progress-title { margin: 0; color: var(--ink); font-size: 19px; letter-spacing: -.25px; text-transform: none; }
 .contact-sync-progress-dialog.complete h2.contact-sync-progress-title { color: var(--teal); }
 .contact-sync-progress-dialog.error h2.contact-sync-progress-title { color: var(--err); }
+.music-add-progress-dialog.complete h2.music-add-progress-title { color: var(--teal); }
+.music-add-progress-dialog.error h2.music-add-progress-title { color: var(--err); }
 .contact-sync-progress-phase, .contact-sync-progress-current { margin: 0; }
+.music-add-progress-phase, .music-add-progress-current { margin: 0; }
 .contact-sync-progress-failure { padding: 11px 12px; border: 1px solid rgba(201,87,99,.3); border-left: 4px solid var(--err); border-radius: 9px; background: rgba(201,87,99,.06); color: var(--ink); }
 .contact-sync-progress-failure strong { display: block; color: var(--err); font-size: 13px; }
 .contact-sync-progress-failure p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
@@ -561,6 +566,19 @@ audio { display: none; }
 .contact-sync-progress-row.complete .contact-sync-progress-state { color: var(--teal); font-weight: 700; }
 .contact-sync-progress-row.error .contact-sync-progress-state { color: var(--err); font-weight: 700; }
 .contact-sync-progress-actions { margin-top: 2px; }
+.music-add-progress-track { height: 9px; }
+.music-add-progress-list { display: flex; flex-direction: column; gap: 5px; min-height: 60px; max-height: 310px; overflow-y: auto; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.music-add-progress-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 78px; align-items: center; gap: 9px; min-height: 34px; padding: 6px 8px; border-radius: 7px; font-size: 12px; }
+.music-add-progress-row.active { background: var(--widget-hi); box-shadow: inset 3px 0 0 var(--blue); }
+.music-add-progress-row.complete { background: rgba(28,174,156,.08); }
+.music-add-progress-row.skipped { background: rgba(109,130,158,.08); }
+.music-add-progress-row.error { background: rgba(201,87,99,.08); box-shadow: inset 3px 0 0 var(--err); }
+.music-add-progress-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 700; }
+.music-add-progress-direction, .music-add-progress-state { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.music-add-progress-row.complete .music-add-progress-state { color: var(--teal); font-weight: 700; }
+.music-add-progress-row.skipped .music-add-progress-state { color: var(--muted); font-weight: 700; }
+.music-add-progress-row.error .music-add-progress-state { color: var(--err); font-weight: 700; }
+.music-add-progress-actions { margin-top: 2px; }
 
 /* controls */
 button.act, button.ghost, button.danger { min-height: 40px; padding: 8px 14px; font-size: 13px; cursor: pointer; transition: transform .18s ease, filter .18s ease, background .18s ease, box-shadow .18s ease; }

@@ -1317,19 +1317,16 @@ $('player-volume').oninput = (event) => {
 $('player-add').onclick = async () => {
   if (!currentLocalTrack) return;
   const button = $('player-add');
-  const busyToken = beginBusyAction(button, 'Adding track to phone', 'Adding track…');
-  if (!busyToken) return;
   try {
     const playlist = await resolvePlaylistSelection($('playlist'));
-    const out = await core.invoke('add_music', { files: [currentLocalTrack.path], playlist });
+    const out = await runMusicAddWithProgress(button, [currentLocalTrack.path], playlist);
+    if (!out) return;
     log($('local-out'), out + '\nDone. Open Music on the phone — no reboot needed.');
     uploadedToast(out, playlist);
     await refreshPhone();
   } catch (e) {
     toast(`Could not add the track: ${String(e)}`, 'err');
     log($('local-out'), String(e), true);
-  } finally {
-    endBusyAction(busyToken);
   }
 };
 $('player-trash').onclick = async () => {
@@ -1501,6 +1498,154 @@ $('local-artwork-repair').onclick = async () => {
   }
 };
 
+function musicAddFileLabel(path) {
+  return String(path).split(/[\\/]/).pop() || String(path);
+}
+
+function openMusicAddProgress(files, playlist) {
+  const back = el('div', 'dlg-back music-add-progress-back');
+  const card = el('div', 'dlg music-add-progress-dialog');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  const heading = el('h2', 'music-add-progress-title', 'Adding music to iPhone');
+  const phase = el('p', 'hint music-add-progress-phase', playlist
+    ? `Adding ${files.length} song(s) to “${playlist}”…`
+    : `Adding ${files.length} song(s) to the iPhone…`);
+  const count = el('span', 'sync-count', `0 of ${files.length} songs`);
+  const track = el('div', 'progress-track music-add-progress-track');
+  const fill = el('div', 'progress-fill');
+  track.append(fill);
+  const current = el('p', 'hint music-add-progress-current', 'Preparing the transfer queue…');
+  const failure = el('div', 'contact-sync-progress-failure');
+  failure.hidden = true;
+  const list = el('div', 'music-add-progress-list');
+  const rowStates = files.map((file) => {
+    const row = el('div', 'music-add-progress-row');
+    const name = el('div', 'music-add-progress-name', musicAddFileLabel(file));
+    name.title = file;
+    row.append(
+      name,
+      el('div', 'music-add-progress-direction', 'Computer → iPhone'),
+      el('div', 'music-add-progress-state', 'Queued'),
+    );
+    list.append(row);
+    return { file, fileName: musicAddFileLabel(file), row, state: row.lastElementChild, done: false };
+  });
+  const close = el('button', 'ghost', 'Close');
+  close.type = 'button';
+  close.disabled = true;
+  const actions = el('div', 'row dlg-row music-add-progress-actions');
+  actions.append(close);
+  card.append(heading, phase, count, track, current, failure, list, actions);
+  back.append(card);
+  document.body.append(back);
+  const progress = {
+    back, card, heading, phase, count, fill, current, failure, rowStates, close,
+    total: files.length, done: 0, uploadDone: 0, uploadTotal: 0,
+  };
+  const dismiss = () => progress.back.remove();
+  close.onclick = dismiss;
+  back.onmousedown = (event) => {
+    if (event.target === back && !close.disabled) dismiss();
+  };
+  return progress;
+}
+
+function updateMusicAddProgressCount(progress) {
+  progress.count.textContent = `${progress.done} of ${progress.total} songs`;
+  progress.fill.style.width = `${progress.total ? Math.round((progress.done / progress.total) * 100) : 100}%`;
+}
+
+function findMusicAddProgressEntry(progress, file) {
+  const fileName = musicAddFileLabel(file);
+  return progress.rowStates.find((item) => item.fileName === fileName && !item.done)
+    || progress.rowStates.find((item) => !item.done);
+}
+
+function completeMusicAddProgressEntry(progress, item, state = 'Complete') {
+  if (!item || item.done) return;
+  item.done = true;
+  item.row.classList.remove('active');
+  item.row.classList.add(state === 'Complete' ? 'complete' : 'skipped');
+  item.state.textContent = state;
+  progress.done += 1;
+  updateMusicAddProgressCount(progress);
+}
+
+function updateMusicAddProgress({ done, total, file }) {
+  const progress = activeMusicAddProgress;
+  if (!progress) return;
+  progress.uploadDone = Number(done) || progress.uploadDone;
+  progress.uploadTotal = Number(total) || progress.uploadTotal;
+  const item = findMusicAddProgressEntry(progress, file);
+  if (item) {
+    item.row.classList.add('active');
+    item.state.textContent = 'Transferring…';
+    progress.current.textContent = `Transferred ${musicAddFileLabel(file)} · ${progress.uploadDone} of ${progress.uploadTotal} uploads`;
+    completeMusicAddProgressEntry(progress, item);
+  } else {
+    progress.current.textContent = `Transferred ${musicAddFileLabel(file)} · ${progress.uploadDone} of ${progress.uploadTotal} uploads`;
+  }
+}
+
+let activeMusicAddProgress = null;
+evt.listen('add-progress', (e) => updateMusicAddProgress(e.payload));
+
+function finishMusicAddProgress(progress, message, success = true, error = '') {
+  if (!progress) return;
+  if (success) {
+    progress.rowStates.forEach((item) => {
+      if (!item.done) completeMusicAddProgressEntry(progress, item, 'Skipped');
+    });
+    progress.heading.textContent = 'Music added successfully';
+    progress.card.classList.add('complete');
+    progress.phase.textContent = message;
+    progress.current.textContent = 'All selected music has been processed.';
+  } else {
+    progress.heading.textContent = 'Music transfer stopped';
+    progress.card.classList.add('error');
+    const active = progress.rowStates.find((item) => item.row.classList.contains('active'))
+      || progress.rowStates.find((item) => !item.done);
+    if (active) {
+      active.row.classList.remove('active');
+      active.row.classList.add('error');
+      active.state.textContent = 'Failed';
+    }
+    progress.failure.hidden = false;
+    progress.failure.replaceChildren(
+      el('strong', null, 'The music transfer could not be completed.'),
+      el('p', null, 'Review the technical details below, then try again.'),
+      el('details', 'contact-sync-progress-technical'),
+    );
+    const technical = progress.failure.lastElementChild;
+    technical.append(el('summary', null, 'Technical details'), el('pre', null, String(error || message).slice(0, 4000)));
+    progress.phase.textContent = 'No further music will be transferred.';
+    progress.current.textContent = 'The transfer stopped before all selected files were processed.';
+  }
+  progress.close.disabled = false;
+  progress.close.focus();
+}
+
+async function runMusicAddWithProgress(button, files, playlist) {
+  const busyToken = beginBusyAction(button, 'Adding music to phone', 'Adding music…');
+  if (!busyToken) return null;
+  const progress = openMusicAddProgress(files, playlist);
+  activeMusicAddProgress = progress;
+  try {
+    const out = await core.invoke('add_music', { files, playlist });
+    finishMusicAddProgress(progress, playlist
+      ? `Finished adding the selected music to “${playlist}”.`
+      : 'Finished adding the selected music to the iPhone.');
+    return out;
+  } catch (error) {
+    finishMusicAddProgress(progress, '', false, String(error));
+    throw error;
+  } finally {
+    if (activeMusicAddProgress === progress) activeMusicAddProgress = null;
+    endBusyAction(busyToken);
+  }
+}
+
 function uploadedToast(out, playlist) {
   const text = stdoutOnly(out);
   const uploaded = Number((text.match(/new uploads: (\d+)/) || [])[1] || 0);
@@ -1520,19 +1665,23 @@ function uploadedToast(out, playlist) {
     : `Nothing new to add${where}; the selection is already on the phone.`);
 }
 
-$('local-add').onclick = () => busy($('local-add'), async () => {
+$('local-add').onclick = async () => {
   const files = [...localSel];
   if (!files.length) { await themedAlert('Select one or more files first.', { title: 'Nothing selected' }); return; }
   const playlist = await resolvePlaylistSelection($('playlist'));
   try {
-    const out = await core.invoke('add_music', { files, playlist });
+    const out = await runMusicAddWithProgress($('local-add'), files, playlist);
+    if (!out) return;
     log($('local-out'), out + '\nDone. Open Music on the phone — no reboot needed.');
     uploadedToast(out, playlist);
     await refreshPhone();
+  } catch (error) {
+    log($('local-out'), String(error), true);
+    toast(`Could not add music: ${String(error)}`, 'err');
   } finally {
     endProgress();
   }
-});
+};
 
 $('browse-files').onclick = () => busy($('browse-files'), async () => {
   const files = await core.invoke('pick_files');
@@ -1548,18 +1697,22 @@ $('browse-dir').onclick = () => busy($('browse-dir'), async () => {
   $('picked').textContent = dir;
 });
 
-$('add-btn').onclick = () => busy($('add-btn'), async () => {
+$('add-btn').onclick = async () => {
   if (!pickedFiles.length) { await themedAlert('Browse for files or a folder first.', { title: 'Nothing selected' }); return; }
   const playlist = await resolvePlaylistSelection($('playlist'));
   try {
-    const out = await core.invoke('add_music', { files: pickedFiles, playlist });
+    const out = await runMusicAddWithProgress($('add-btn'), pickedFiles, playlist);
+    if (!out) return;
     log($('local-out'), out + '\nDone. Open Music on the phone — no reboot needed.');
     uploadedToast(out, playlist);
     await refreshPhone();
+  } catch (error) {
+    log($('local-out'), String(error), true);
+    toast(`Could not add music: ${String(error)}`, 'err');
   } finally {
     endProgress();
   }
-});
+};
 
 /* ---------- sync ---------- */
 
