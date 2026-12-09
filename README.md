@@ -102,10 +102,34 @@ copies with backups, preflight checks fail closed, and any
 operation that needs the phone explains itself in plain language
 in the wizard before anything is written.
 
-## Quick start
+## Installing (Debian package — for testing)
 
-You need `usbmuxd` running (with your iPhone paired/trusted) and
-`ffmpeg`/`ffprobe` on your `PATH`.
+The supported way to try iPhoneMagic is the `.deb` package. It
+installs the app, desktop entry and icon, and pulls in its runtime
+dependencies (`usbmuxd`, `ffmpeg`) automatically:
+
+```sh
+sudo apt install ./iphonemagic_0.1.0_amd64.deb
+iphonemagic gui        # or launch "iPhoneMagic" from your desktop menu
+```
+
+Make sure your iPhone is paired/trusted with `usbmuxd` (plug it in,
+unlock it, tap Trust) before first launch.
+
+To build the package yourself from this repo:
+
+```sh
+sudo apt install debhelper cargo rustc pkg-config libwayland-dev \
+  libxkbcommon-dev libasound2-dev libudev-dev libusb-1.0-0-dev \
+  libx11-dev libxcb1-dev libxrandr-dev libxi-dev
+dpkg-buildpackage -us -uc -b
+sudo apt install ../iphonemagic_0.1.0_amd64.deb
+```
+
+(The `iphonemagic-dbgsym` package the build also produces is
+optional debug symbols for crash reports.)
+
+### Developers: run from source
 
 ```sh
 git clone https://github.com/darrenedward/iPhoneMagic
@@ -114,10 +138,9 @@ cargo build --features gui
 ./target/debug/iphonemagic gui
 ```
 
-There is no published `.deb` yet — building from source is the way
-for now. One honest caveat until security PR1 lands (see Roadmap):
-the app stages database copies under `/tmp`; on a single-user
-machine that's fine, on a shared machine treat it as known debt.
+One honest caveat until security PR1 lands (see Roadmap): the app
+stages database copies under `/tmp`; on a single-user machine
+that's fine, on a shared machine treat it as known debt.
 
 ## Roadmap
 
@@ -129,8 +152,10 @@ machine that's fine, on a shared machine treat it as known debt.
       private staging/state permissions, worker panic supervision,
       hostile-input bounds/timeouts, filename sanitisation, dependency
       hygiene. Summary in [NEXT.md](NEXT.md).
-- [ ] **Debian package (.deb)** — `debian/` packaging with usbmuxd +
-      ffmpeg as runtime dependencies, lintian/hardening-check clean.
+- [x] **Debian package (.deb)** — `debian/` packaging built and
+      smoke-tested (`iphonemagic_0.1.0_amd64.deb`, usbmuxd + ffmpeg
+      runtime deps). Remaining: install verification on a clean
+      system, lintian/hardening-check pass.
 
 ## Development
 

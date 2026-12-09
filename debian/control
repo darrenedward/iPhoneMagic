@@ -1,0 +1,39 @@
+Source: iphonemagic
+Section: utils
+Priority: optional
+Maintainer: iPhoneMagic Contributors <darrenedward@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+ cargo,
+ rustc,
+ pkg-config,
+ libwayland-dev,
+ libxkbcommon-dev,
+ libasound2-dev,
+ libudev-dev,
+ libusb-1.0-0-dev,
+ libx11-dev,
+ libxcb1-dev,
+ libxrandr-dev,
+ libxi-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/darrenedward/iPhoneMagic
+Vcs-Git: https://github.com/darrenedward/iPhoneMagic.git
+Vcs-Browser: https://github.com/darrenedward/iPhoneMagic
+
+Package: iphonemagic
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, usbmuxd, ffmpeg
+Description: iPhone manager for Linux — music, photos and contacts sync
+ iPhoneMagic is a native Linux desktop app for managing an Apple
+ iPhone over USB, without iTunes. It browses and plays the phone's
+ music library, syncs local music to the phone through the ATC sync
+ engine (additive, verified by read-back), browses and transfers
+ photos and videos from the DCIM library with albums, and provides
+ three-way contacts sync between a desktop address book
+ (Thunderbird/Mailcraft), an editable local workspace and the
+ iPhone over live MobileSync. A full iPhone backup to Linux is
+ planned next.
+ .
+ Safety model: syncs are additive, database work happens on staged
+ copies with backups first, and the phone's library databases are
+ never edited directly.

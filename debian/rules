@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release --features gui --locked
+
+override_dh_auto_install:
+	install -D -m 0755 target/release/iphonemagic $(CURDIR)/debian/iphonemagic/usr/bin/iphonemagic
+	install -D -m 0644 packaging/iphonemagic.desktop $(CURDIR)/debian/iphonemagic/usr/share/applications/iphonemagic.desktop
+	install -D -m 0644 assets/iphonemagic.png $(CURDIR)/debian/iphonemagic/usr/share/icons/hicolor/512x512/apps/iphonemagic.png
+	install -D -m 0644 assets/icon.svg $(CURDIR)/debian/iphonemagic/usr/share/icons/hicolor/scalable/apps/iphonemagic.svg

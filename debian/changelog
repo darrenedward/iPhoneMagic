@@ -1,0 +1,7 @@
+iphonemagic (0.1.0) unstable; urgency=medium
+
+  * Initial test package: native GUI app for syncing music, photos
+    and contacts between iPhone and Linux over USB (usbmuxd).
+  * Backup tab reserved for the upcoming iPhone backup feature.
+
+ -- iPhoneMagic Contributors <darrenedward@users.noreply.github.com>  Wed, 09 Dec 2026 13:53:34 +1300

@@ -26,3 +26,10 @@ settings.json
 
 # Local agent working specs (internal, not published)
 .agent-os/
+
+# Debian package build artifacts
+*.deb
+*.buildinfo
+*.changes
+debian/.debhelper/
+debian/iphonemagic/
