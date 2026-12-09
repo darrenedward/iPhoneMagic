@@ -106,6 +106,10 @@ service whenever you plug in the phone — nothing to enable by
 hand), `ffmpeg`, and the shared libraries the binary links
 against. Full instructions: [docs/USAGE.md](docs/USAGE.md).
 
+Download `iphonemagic_0.1.0_amd64.deb` from
+[GitHub Releases](https://github.com/darrenedward/iPhoneMagic/releases),
+then:
+
 ```sh
 sudo apt install ./iphonemagic_0.1.0_amd64.deb
 ```
