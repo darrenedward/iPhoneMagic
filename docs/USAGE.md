@@ -267,27 +267,101 @@ says "Coming next". It does nothing yet.
 
 ## 10. Troubleshooting
 
-- **Phone not detected** — unlock the phone, tap Trust, try
-  another cable/port, check `systemctl status usbmuxd`. If the
-  service is inactive, replug the phone (udev starts it); if it
-  was masked, `sudo systemctl start usbmuxd.service` after
-  unmasking. See "How the auto-start works" in §1.
+Work top-down: most problems stop at the first layer that answers
+"no". The app's own status dots (Settings → Music card) and the
+status line at the bottom of the left rail tell you which layer
+you're in.
+
+### 10.1 Is the system seeing the phone?
+
+```sh
+lsusb | grep -i apple            # phone enumerated over USB at all?
+systemctl status usbmuxd         # service running?
+ls -l /run/usbmuxd               # socket present?
+journalctl -u usbmuxd -n 50 --no-pager
+```
+
+- **`lsusb` shows nothing** — cable/port problem. Use a data cable
+  (not charge-only), a direct port rather than a hub, and unlock
+  the phone. A phone that is locked and never trusted may not
+  enumerate its Apple interfaces at all.
+- **Phone enumerates, service inactive** — replug the phone
+  (udev auto-starts usbmuxd, §1). If the service was masked by an
+  administrator: `sudo systemctl unmask usbmuxd.service` then
+  `sudo systemctl start usbmuxd.service`.
+- **Service active, still nothing** — restart the stack cleanly:
+  `sudo systemctl restart usbmuxd.service`, then replug.
+- Handy debug tools (not installed by default):
+  `sudo apt install libimobiledevice-utils`, then
+  `idevice_id -l` lists paired device UDIDs from outside the app.
+
+### 10.2 Is pairing/trust healthy?
+
+- The phone must be **unlocked** with **Trust** tapped the first
+  time each computer connects. After restoring the phone or
+  clearing pair records, re-pair: unlock, plug in, tap Trust
+  (or run `idevicepair pair`).
+- After a major iOS update, detection failures are often just old
+  host libraries: `sudo apt update && sudo apt upgrade usbmuxd
+  libimobiledevice-1.0-6`, restart the service, replug.
+- A wrong system clock can break pairing-certificate validity
+  checks — make sure the machine's date/time is sane (NTP on).
+
+### 10.3 Does the app see it — and is it the right instance?
+
+- Device card (top of left rail) shows model + iOS version with a
+  green dot when connected. Settings shows `ffmpeg` / `usbmuxd`
+  status dots.
+- **Stale instance:** an old iPhoneMagic window from before an
+  upgrade keeps running the old code. Quit it (check
+  `pgrep -a iphonemagic`) and relaunch after installing updates.
+- **Live messages:** launch from a terminal (`iphonemagic gui`) —
+  progress and errors print there as well as in the UI. Useful
+  when filing bug reports.
+- **Two phones attached:** music sync targets the first device
+  unless `udid` is set in `settings.json` (§3, Advanced).
+
+### 10.4 Common symptoms
+
 - **ffmpeg dot is red in Settings** — install ffmpeg
   (`sudo apt install ffmpeg`, though the .deb already requires it)
-  or set its path in `settings.json`.
+  or set its path in `settings.json`. Check `which ffmpeg ffprobe`.
+- **Folder pickers don't appear** — install a portal backend
+  (`sudo apt install xdg-desktop-portal-kde` on KDE,
+  `xdg-desktop-portal-gtk` elsewhere).
 - **Sync button/wizard blocked** — read the blocking reason in the
   wizard preview: usually a missing folder, the backup
   acknowledgement, a failed device check (re-run *Check device*),
   or Thunderbird still open (contacts write-back).
+- **Sync fails or is cancelled midway** — check free space on the
+  phone, keep it unlocked and plugged in during the transfer,
+  then just re-run the wizard: plans are additive/idempotent, so
+  re-running picks up where the previous attempt stopped.
 - **Music synced but not visible on the phone** — force-quit and
   re-open Music on the phone; make sure the sync reached the end
   (cancelled syncs leave the library as it was).
+- **Photos pushed but not visible on the phone** — force-quit and
+  re-open Photos on the phone, same as above.
+- **Contacts: phone side empty but Thunderbird loaded** — the two
+  sources import separately; also run *Refresh from iPhone*.
+  **Wrong book being synced** — check Settings → Contacts: the
+  picker shows the exact file path and card count in use.
+- **Settings changes don't stick** — click **Save settings**;
+  confirm `~/.config/iPhoneMagic/settings.json` is writable. If
+  the file was hand-edited into invalid JSON, 0.1.0 silently
+  falls back to defaults: quit the app, keep a copy of the broken
+  file for reference, delete it, and re-pick your folders.
+- **Disk nearly full** — state lives in
+  `~/.config/iPhoneMagic/music-state` and `photos-work` (staged
+  databases, backups, video cache), plus staging under `/tmp`
+  while operations run. Quit the app before clearing leftovers.
+- **Menu/taskbar icon is generic** — you launched the cargo-built
+  binary instead of the installed package. The `.deb` installs
+  the desktop entry + icon that KDE/Wayland match against the
+  app's id; reinstall/launch via the desktop entry.
 - **Wrong phone targeted with two phones attached** — set `udid`
   in `settings.json` to the intended phone's UDID
   (`idevice_id -l` lists them) and restart the app.
-- **Folder pickers don't appear** — install a portal backend
-  (`sudo apt install xdg-desktop-portal-kde` on KDE,
-  `xdg-desktop-portal-gtk` elsewhere).
 
 ## 11. Known limitations (0.1.0)
 
