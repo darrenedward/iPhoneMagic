@@ -7,6 +7,9 @@
 //! - **My playlists** — user-created lists of local files (persisted in
 //!   Settings), built from the Local Library selection. Pushed to the
 //!   phone by locked MediaLibrary surgery (`musicplaylists`, Phase 6).
+//! - **Playlists · iPhone** — user playlists read from the phone's
+//!   library containers on every catalogue load (member tracks by
+//!   sync_id; their files export with a two-way sync).
 
 use eframe::egui::{
     self, Align, FontId, Layout, RichText, Rounding, ScrollArea, Sense, TextEdit, Ui, Vec2,
@@ -26,13 +29,25 @@ pub fn playlists_ui(app: &mut FilesApp, ui: &mut Ui) -> Option<Cmd> {
         }
         app.selected_playlist = None;
     }
+    if let Some(idx) = app.selected_phone_playlist {
+        let valid = app
+            .catalog
+            .as_ref()
+            .map(|c| idx < c.playlists.len())
+            .unwrap_or(false);
+        if valid {
+            phone_detail(app, ui, idx);
+            return None;
+        }
+        app.selected_phone_playlist = None;
+    }
 
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             theme::h1(ui, "Playlists");
             theme::meta(
                 ui,
-                "Smart playlists follow the library filters. Your own playlists hold local files; device sync arrives with the verified sync engine.",
+                "Smart playlists follow the library filters. Your own playlists hold local files; phone playlists are pulled from the device library on load.",
             );
         });
     });
@@ -94,6 +109,38 @@ pub fn playlists_ui(app: &mut FilesApp, ui: &mut Ui) -> Option<Cmd> {
     if let Some(f) = apply_phone {
         app.music_filter = f;
         app.music_view = MusicView::Library;
+    }
+
+    // Playlists · iPhone (pulled from the phone library on load;
+    // their tracks' files export with a two-way sync)
+    ui.add_space(18.0);
+    theme::section_label(ui, "Playlists · iPhone");
+    ui.add_space(6.0);
+    match app.catalog.as_ref() {
+        None => theme::meta(ui, "Load the iPhone library to see its playlists."),
+        Some(c) if c.playlists.is_empty() => {
+            theme::meta(ui, "No playlists on the phone yet.")
+        }
+        Some(c) => {
+            let mut open_phone: Option<usize> = None;
+            for (i, pl) in c.playlists.iter().enumerate() {
+                if smart_row(
+                    ui,
+                    &pl.name,
+                    "On the phone",
+                    &pl.sync_ids.len().to_string(),
+                    false,
+                    None,
+                    &pl.name,
+                ) {
+                    open_phone = Some(i);
+                }
+            }
+            if let Some(i) = open_phone {
+                app.selected_phone_playlist = Some(i);
+                app.selected_playlist = None;
+            }
+        }
     }
 
     // Smart · Local / computer
@@ -252,6 +299,58 @@ fn smart_row(
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     resp.clicked()
+}
+
+/// Detail view for a playlist pulled from the phone library:
+/// member tracks resolved by sync_id against the loaded catalogue.
+fn phone_detail(app: &mut FilesApp, ui: &mut Ui, idx: usize) {
+    let Some(catalog) = app.catalog.clone() else {
+        return;
+    };
+    let playlist = &catalog.playlists[idx];
+
+    ui.horizontal(|ui| {
+        if ui.add_sized([120.0, 30.0], egui::Button::new("< Playlists")).clicked() {
+            app.selected_phone_playlist = None;
+        }
+    });
+    ui.add_space(10.0);
+    theme::h1(ui, &playlist.name);
+    theme::meta(
+        ui,
+        &format!(
+            "{} tracks · on the phone · pulled from the phone library on load",
+            playlist.sync_ids.len()
+        ),
+    );
+    ui.add_space(12.0);
+    theme::meta(
+        ui,
+        "Track files export to your music folder with a two-way sync.",
+    );
+    ui.add_space(12.0);
+
+    ScrollArea::vertical()
+        .id_source("phone_playlist_tracks")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_max_width(ui.available_width().min(760.0));
+            for sid in &playlist.sync_ids {
+                let Some(t) = catalog.tracks.iter().find(|t| t.sync_id == *sid) else {
+                    continue;
+                };
+                let secs = t.total_time_ms / 1000;
+                smart_row(
+                    ui,
+                    &t.title,
+                    &t.artist,
+                    &format!("{}:{:02}", secs / 60, secs % 60),
+                    false,
+                    None,
+                    &t.album,
+                );
+            }
+        });
 }
 
 fn detail(app: &mut FilesApp, ui: &mut Ui, idx: usize) {

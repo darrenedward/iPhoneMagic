@@ -57,6 +57,14 @@ pub struct ArtistJson {
     pub live_track_count: usize,
 }
 
+/// A user playlist (container) distinguished_kind=0 on the phone.
+#[derive(Serialize, Clone)]
+pub struct PlaylistJson {
+    pub name: String,
+    /// Member track sync_ids, in playlist order.
+    pub sync_ids: Vec<u64>,
+}
+
 #[derive(Serialize, Clone)]
 pub struct PlaybackJson {
     pub play_count_user: u32,
@@ -78,6 +86,7 @@ pub struct CatalogJson {
     pub tracks: Vec<TrackJson>,
     pub albums: Vec<AlbumJson>,
     pub artists: Vec<ArtistJson>,
+    pub playlists: Vec<PlaylistJson>,
 }
 
 const LIVE_DB: &str = "/iTunes_Control/iTunes/MediaLibrary.sqlitedb";
@@ -204,7 +213,7 @@ pub async fn load_catalog_json(
         .with_context(|| format!("create scratch {:?}", scratch))?;
     let catalog = load_catalog(&stage_db, &scratch)?;
     let art = album_artwork_map(&stage_db).unwrap_or_default();
-    build_catalog_json(&catalog, &art)
+    build_catalog_json(&catalog, &art, &stage_db)
 }
 
 /// Resolve each album's cached cover art to an AFC path.
@@ -245,9 +254,65 @@ fn album_artwork_map(db_path: &Path) -> Result<std::collections::HashMap<u64, St
     Ok(out)
 }
 
+/// User playlists on the phone: visible containers (distinguished
+/// kind 0, not hidden), excluding the primary library container,
+/// with member track sync_ids in position order.
+fn query_phone_playlists(
+    conn: &rusqlite::Connection,
+    primary_container_pid: u64,
+) -> Result<Vec<PlaylistJson>> {
+    let mut stmt = conn.prepare(
+        "SELECT c.container_pid, c.name, s.sync_id \
+         FROM container c \
+         JOIN container_item ci ON ci.container_pid = c.container_pid \
+         LEFT JOIN item_store s ON s.item_pid = ci.item_pid \
+         WHERE c.distinguished_kind = 0 AND c.is_hidden = 0 \
+         ORDER BY c.name, c.container_pid, ci.position",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, Option<i64>>(2)?,
+        ))
+    })?;
+    let mut out: Vec<PlaylistJson> = Vec::new();
+    let mut index: std::collections::HashMap<i64, usize> = Default::default();
+    for row in rows {
+        let (pid, name, sync_id) = row?;
+        if pid as u64 == primary_container_pid || name.trim().is_empty() {
+            continue;
+        }
+        let idx = *index.entry(pid).or_insert_with(|| {
+            out.push(PlaylistJson {
+                name: name.clone(),
+                sync_ids: Vec::new(),
+            });
+            out.len() - 1
+        });
+        if let Some(sid) = sync_id {
+            if sid != 0 {
+                out[idx].sync_ids.push(sid as u64);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn phone_playlists(db_path: &Path, primary_container_pid: u64) -> Vec<PlaylistJson> {
+    let Ok(conn) = rusqlite::Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ) else {
+        return Vec::new();
+    };
+    query_phone_playlists(&conn, primary_container_pid).unwrap_or_default()
+}
+
 fn build_catalog_json(
     catalog: &music_protocol::catalogue::sqlite::Catalog,
     art: &std::collections::HashMap<u64, String>,
+    db_path: &Path,
 ) -> Result<CatalogJson> {
     let mut tracks: Vec<TrackJson> = Vec::with_capacity(catalog.tracks().len());
     for track in catalog.tracks() {
@@ -322,6 +387,7 @@ fn build_catalog_json(
         tracks,
         albums,
         artists,
+        playlists: phone_playlists(db_path, catalog.primary_container_pid()),
     })
 }
 
@@ -336,7 +402,7 @@ pub fn emit_json(
     let catalog = sqlite::read_snapshot(db_path, wal_path, scratch_dir)
         .with_context(|| "music-protocol catalogue read failed")?;
     let art = album_artwork_map(db_path).unwrap_or_default();
-    let out = build_catalog_json(&catalog, &art)?;
+    let out = build_catalog_json(&catalog, &art, db_path)?;
     serde_json::to_writer_pretty(std::io::stdout().lock(), &out)?;
     Ok(())
 }
@@ -344,3 +410,40 @@ pub fn emit_json(
 // note: we intentionally don't track PathBuf here; only &Path
 #[allow(dead_code)]
 fn _unused() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_phone_playlists_groups_filters_and_orders() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE container (container_pid INTEGER, distinguished_kind INTEGER, name TEXT, is_hidden INTEGER);
+             CREATE TABLE container_item (container_pid INTEGER, item_pid INTEGER, position INTEGER);
+             CREATE TABLE item_store (item_pid INTEGER, sync_id INTEGER);",
+        )
+        .unwrap();
+        // primary/library container (pid 99) — excluded by caller pid
+        conn.execute("INSERT INTO container VALUES (99, 0, 'Library', 0)", []).unwrap();
+        conn.execute("INSERT INTO container_item VALUES (99, 1, 0)", []).unwrap();
+        conn.execute("INSERT INTO item_store VALUES (1, 10)", []).unwrap();
+        // user playlist pid 5, members out of position order in inserts
+        conn.execute("INSERT INTO container VALUES (5, 0, 'Coldplay', 0)", []).unwrap();
+        conn.execute("INSERT INTO container_item VALUES (5, 3, 1)", []).unwrap();
+        conn.execute("INSERT INTO container_item VALUES (5, 2, 0)", []).unwrap();
+        conn.execute("INSERT INTO item_store VALUES (2, 21)", []).unwrap();
+        conn.execute("INSERT INTO item_store VALUES (3, 22)", []).unwrap();
+        // hidden container — excluded
+        conn.execute("INSERT INTO container VALUES (6, 0, 'Device', 1)", []).unwrap();
+        conn.execute("INSERT INTO container_item VALUES (6, 2, 0)", []).unwrap();
+        // smart/distinguished container — excluded
+        conn.execute("INSERT INTO container VALUES (7, 10000, 'History', 0)", []).unwrap();
+        conn.execute("INSERT INTO container_item VALUES (7, 2, 0)", []).unwrap();
+
+        let got = query_phone_playlists(&conn, 99).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].name, "Coldplay");
+        assert_eq!(got[0].sync_ids, vec![21, 22]);
+    }
+}

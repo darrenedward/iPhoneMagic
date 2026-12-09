@@ -149,6 +149,8 @@ pub struct FilesApp {
     pub plan_progress_total: usize,
     pub fixture_one: bool,
     pub selected_playlist: Option<usize>,
+    /// Index into `catalog.playlists` (phone playlists) when viewing one.
+    pub selected_phone_playlist: Option<usize>,
     pub new_playlist_name: String,
     /// Multi-selection for drag-to-playlist (phone sync_ids / local paths).
     pub selected_tracks: std::collections::HashSet<u64>,
@@ -430,6 +432,7 @@ impl FilesApp {
             plan_progress_total: 0,
             fixture_one: false,
             selected_playlist: None,
+            selected_phone_playlist: None,
             new_playlist_name: String::new(),
             selected_tracks: std::collections::HashSet::new(),
             selected_local_many: std::collections::HashSet::new(),

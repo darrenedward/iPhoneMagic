@@ -295,12 +295,14 @@ fn music_nav(app: &mut FilesApp, ui: &mut Ui) {
             if nav_count_row(ui, Some(Icon::List), false, "+ New playlist", "", app.music_view == MusicView::Playlists, true) {
                 app.music_view = MusicView::Playlists;
                 app.selected_playlist = None;
+                app.selected_phone_playlist = None;
             }
         } else {
             for (i, (name, n)) in mine.iter().enumerate() {
                 if playlist_drop_row(app, ui, i, name, *n) {
                     app.music_view = MusicView::Playlists;
                     app.selected_playlist = Some(i);
+                    app.selected_phone_playlist = None;
                 }
             }
         }

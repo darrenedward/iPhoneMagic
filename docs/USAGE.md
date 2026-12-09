@@ -173,6 +173,15 @@ the transport bar at the bottom controls playback and volume.
 After a sync, force-quit and re-open the Music app on the phone if
 anything looks stale.
 
+**Playlists.** The Playlists view (rail → Playlists) has three
+kinds: smart filters (Recently played, Top rated, On device, …),
+*Playlists · iPhone* — your playlists as stored on the phone,
+pulled from the device library every time the catalogue loads —
+and *My playlists*, your own local lists. Click a phone playlist
+to see its tracks in order; the underlying files export to your
+music folder as part of a two-way sync. Converting a phone
+playlist into an editable local playlist isn't supported yet.
+
 **Exports** (device → computer) write audio files to your chosen
 export folder with tags preserved.
 
@@ -374,9 +383,11 @@ journalctl -u usbmuxd -n 50 --no-pager
 - **Mailcraft / Local contacts sources** are picker options but
   the exported-file import path isn't wired yet — use Thunderbird
   for desktop contacts sync in 0.1.0. Tracked.
-- **Phone-side playlists** are not mirrored into the Playlists
-  view yet; local playlists are stored as file paths, so moving
-  your music folder orphans them.
+- **Phone playlists are read-only** in the Playlists view
+  ("Playlists · iPhone", pulled from the phone library on load);
+  converting one into an editable local playlist isn't supported
+  yet. Local playlists are stored as file paths, so moving your
+  music folder orphans them.
 - **Contacts empty state** (no book selected) has a layout overlap
   between the heading and action buttons.
 - The **direct Push dialog** in Photos only offers JPEG/PNG;
