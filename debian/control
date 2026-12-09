@@ -23,6 +23,8 @@ Vcs-Browser: https://github.com/darrenedward/iPhoneMagic
 Package: iphonemagic
 Architecture: amd64
 Depends: ${shlibs:Depends}, ${misc:Depends}, usbmuxd, ffmpeg
+Recommends: xdg-desktop-portal
+Suggests: thunderbird
 Description: iPhone manager for Linux — music, photos and contacts sync
  iPhoneMagic is a native Linux desktop app for managing an Apple
  iPhone over USB, without iTunes. It browses and plays the phone's

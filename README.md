@@ -105,8 +105,11 @@ in the wizard before anything is written.
 ## Installing (Debian package — for testing)
 
 The supported way to try iPhoneMagic is the `.deb` package. It
-installs the app, desktop entry and icon, and pulls in its runtime
-dependencies (`usbmuxd`, `ffmpeg`) automatically:
+installs the app, desktop entry and icon, and pulls in everything
+needed at install time: `usbmuxd` (whose udev rules auto-start the
+service whenever you plug in the phone — nothing to enable by
+hand), `ffmpeg`, and the shared libraries the binary links
+against. Full instructions: [docs/USAGE.md](docs/USAGE.md).
 
 ```sh
 sudo apt install ./iphonemagic_0.1.0_amd64.deb
