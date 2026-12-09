@@ -312,7 +312,25 @@ fn read_uncached(path: &Path) -> Result<Source> {
         same(&before, &file.metadata()?),
         "MP3 source changed before open"
     );
-    let result = read_file(&mut file, before.len())?;
+    let mut result = read_file(&mut file, before.len())?;
+    // LOCAL PATCH (iPhoneMagic): iTunes-style defaults for missing
+    // required tags instead of refusing the file at projection —
+    // title falls back to the filename, artist/album to
+    // Unknown Artist/Unknown Album (mirrors the metadata::read patch).
+    let is_missing = |values: &[String]| values.iter().all(|s| s.trim().is_empty());
+    if is_missing(&result.metadata.title) {
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            if !stem.trim().is_empty() {
+                result.metadata.title = vec![stem.to_string()];
+            }
+        }
+    }
+    if is_missing(&result.metadata.artist) {
+        result.metadata.artist = vec!["Unknown Artist".to_string()];
+    }
+    if is_missing(&result.metadata.album) {
+        result.metadata.album = vec!["Unknown Album".to_string()];
+    }
     ensure!(
         same(&before, &file.metadata()?) && same(&before, &fs::symlink_metadata(path)?),
         "MP3 source changed during inspection"
@@ -854,7 +872,7 @@ pub fn read_front_cover(path: &Path, expected: &Source) -> Result<Option<Embedde
         .context("MP3 tag span differs")?;
     let chosen = cover_index(&expected.artwork);
     let (mut front, mut at) = (None, 0);
-    let (tags, version, frames, pictures) = parse_id3_with_picture(tag, &mut |facts, image| {
+    let (mut tags, version, frames, pictures) = parse_id3_with_picture(tag, &mut |facts, image| {
         if Some(at) == chosen {
             front = Some(EmbeddedCover {
                 bytes: image.to_vec(),
@@ -864,6 +882,23 @@ pub fn read_front_cover(path: &Path, expected: &Source) -> Result<Option<Embedde
         at += 1;
         Ok(())
     })?;
+    // LOCAL PATCH (iPhoneMagic): same iTunes-style defaults as
+    // read_uncached so the re-parsed raw tags compare equal to the
+    // defaulted source metadata.
+    let is_missing = |values: &[String]| values.iter().all(|s| s.trim().is_empty());
+    if is_missing(&tags.title) {
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            if !stem.trim().is_empty() {
+                tags.title = vec![stem.to_string()];
+            }
+        }
+    }
+    if is_missing(&tags.artist) {
+        tags.artist = vec!["Unknown Artist".to_string()];
+    }
+    if is_missing(&tags.album) {
+        tags.album = vec!["Unknown Album".to_string()];
+    }
     ensure!(
         tags == expected.metadata
             && version == expected.id3_version
