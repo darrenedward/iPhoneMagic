@@ -110,13 +110,14 @@ against. Full instructions: [docs/USAGE.md](docs/USAGE.md).
 sudo apt install ./iphonemagic_0.1.0_amd64.deb
 ```
 
-Then just open **iPhoneMagic** from your desktop menu (search for
-it in the KDE Application Launcher / GNOME Activities) — the
-package installs the menu entry and icon, and clicking it launches
-the app directly. No terminal needed.
+Then launch the app either way:
 
-Prefer the terminal? `iphonemagic gui` does the same thing (and
-shows live log output, handy for bug reports).
+- **Desktop menu:** open your application launcher (KDE
+  Application Launcher / GNOME Activities), search
+  **iPhoneMagic**, and click it — the package installs the menu
+  entry and icon, and clicking launches the app directly.
+- **Terminal:** run `iphonemagic gui` — identical launch, plus
+  live log output in the terminal (handy for bug reports).
 
 Make sure your iPhone is paired/trusted with `usbmuxd` (plug it in,
 unlock it, tap Trust) before first launch.
