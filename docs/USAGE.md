@@ -33,6 +33,23 @@ changes beyond the above — the app connects to usbmuxd on launch,
 and usbmuxd handles the phone from plug-in onwards. Launch it
 from your desktop menu ("iPhoneMagic") or with `iphonemagic gui`.
 
+**How the auto-start works.** Debian's `usbmuxd` package does not
+use enable-at-boot: its service is *static*, and its udev rules
+start it on demand — when an Apple USB device (`5ac/…`) is added
+or bound, udev asks systemd to start `usbmuxd.service`
+(`SYSTEMD_WANTS`). So "install the package" is the whole job;
+there is no `systemctl enable` step for users to run, and the
+service only runs while a device needs it. Two edge cases:
+
+- Phone already plugged in during installation → unplug/replug
+  once so udev fires.
+- `usbmuxd.service` was masked/disabled by an administrator, or
+  you're on a non-systemd init → start it manually once:
+  `sudo systemctl start usbmuxd.service` (there is no SysV script
+  in the Debian package), then replug the phone. Verify with
+  `systemctl status usbmuxd` — it should show `active (running)`
+  with a `/run/usbmuxd` socket present.
+
 > The folder pickers use your desktop's file portal
 > (`xdg-desktop-portal`, recommended by the package). If pickers
 > don't appear, install your desktop's portal backend, e.g.
@@ -251,7 +268,10 @@ says "Coming next". It does nothing yet.
 ## 10. Troubleshooting
 
 - **Phone not detected** — unlock the phone, tap Trust, try
-  another cable/port, check `systemctl status usbmuxd`.
+  another cable/port, check `systemctl status usbmuxd`. If the
+  service is inactive, replug the phone (udev starts it); if it
+  was masked, `sudo systemctl start usbmuxd.service` after
+  unmasking. See "How the auto-start works" in §1.
 - **ffmpeg dot is red in Settings** — install ffmpeg
   (`sudo apt install ffmpeg`, though the .deb already requires it)
   or set its path in `settings.json`.
