@@ -154,31 +154,17 @@ fn config_root() -> PathBuf {
     std::env::temp_dir()
 }
 
-/// Pre-rename config dir (copytrans-rs). Kept only so existing
-/// installs migrate instead of losing settings/state.
-fn legacy_config_dir() -> PathBuf {
-    config_root().join("copytrans-rs")
-}
-
 /// Where settings are persisted.
 pub fn settings_path() -> PathBuf {
     config_root().join("iPhoneMagic").join("settings.json")
 }
 
-/// Effective rustunes state dir (journal/snapshot). Existing state
-/// under the legacy dir keeps being used in place (no copying of
-/// potentially large DB state); fresh installs get the new path.
+/// Effective rustunes state dir (journal/snapshot).
 pub fn effective_state_dir(s: &Settings) -> PathBuf {
     if !s.state_dir.as_os_str().is_empty() {
         return s.state_dir.clone();
     }
-    let new = config_root().join("iPhoneMagic").join("music-state");
-    let legacy = legacy_config_dir().join("music-state");
-    if !new.exists() && legacy.exists() {
-        legacy
-    } else {
-        new
-    }
+    config_root().join("iPhoneMagic").join("music-state")
 }
 
 /// Effective usbmuxd socket for `DeviceConfig::new(_, socket)`.
@@ -190,17 +176,6 @@ pub fn effective_usbmuxd_socket(s: &Settings) -> Option<std::ffi::OsString> {
 impl Settings {
     pub fn load() -> Self {
         let path = settings_path();
-        // One-time migration: copy legacy settings.json if the new
-        // file does not exist yet (best effort; legacy file stays).
-        if !path.exists() {
-            let legacy = legacy_config_dir().join("settings.json");
-            if legacy.exists() {
-                if let Some(parent) = path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = std::fs::copy(&legacy, &path);
-            }
-        }
         match std::fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
             Err(_) => Settings::default(),
