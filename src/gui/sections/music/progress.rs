@@ -142,7 +142,7 @@ pub fn panel(app: &mut FilesApp, ui: &mut Ui) {
         .id_source("sync_progress_panel")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(780.0));
+            ui.set_max_width(ui.available_width());
             egui::Frame::none()
                 .fill(theme::RAIL_BG)
                 .stroke(Stroke::new(1.0, theme::BORDER))
@@ -150,7 +150,7 @@ pub fn panel(app: &mut FilesApp, ui: &mut Ui) {
                 .shadow(egui::epaint::Shadow::default())
                 .inner_margin(egui::Margin::same(18.0))
                 .show(ui, |ui| {
-                    ui.set_max_width(740.0);
+                    ui.set_min_width(ui.available_width());
             ui.label(
                 RichText::new(p.title()).size(20.0).strong().color(theme::TEXT),
             );
@@ -187,7 +187,7 @@ pub fn panel(app: &mut FilesApp, ui: &mut Ui) {
                 let frac = (p.progress_current as f32 / p.progress_total as f32).clamp(0.0, 1.0);
                 ui.add(
                     egui::ProgressBar::new(frac)
-                        .desired_width(700.0)
+                        .desired_width(ui.available_width())
                         .fill(theme::ACCENT)
                 );
                 if !p.progress_label.is_empty() {
@@ -204,7 +204,7 @@ pub fn panel(app: &mut FilesApp, ui: &mut Ui) {
                 ui.add(
                     egui::ProgressBar::new(if p.running() { 0.0 } else { 1.0 })
                         .animate(p.running())
-                        .desired_width(700.0)
+                        .desired_width(ui.available_width())
                         .fill(theme::ACCENT)
                 );
                 if !p.progress_label.is_empty() {
@@ -239,15 +239,19 @@ pub fn panel(app: &mut FilesApp, ui: &mut Ui) {
 
             ScrollArea::vertical()
                 .id_source("sync_progress_log")
-                .max_height(96.0)
+                .max_height((ui.available_height() * 0.5).clamp(160.0, 420.0))
+                .stick_to_bottom(true)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    for line in p.log.iter().rev().take(9).collect::<Vec<_>>().iter().rev() {
-                        ui.label(
-                            RichText::new(line.as_str())
-                                .monospace()
-                                .size(11.0)
-                                .color(theme::TEXT_FAINT),
+                    for line in p.log.iter().rev().take(200).collect::<Vec<_>>().iter().rev() {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(line.as_str())
+                                    .monospace()
+                                    .size(12.0)
+                                    .color(theme::TEXT_FAINT),
+                            )
+                            .wrap(true),
                         );
                     }
                 });
@@ -321,11 +325,14 @@ pub fn needs_repaint(app: &FilesApp) -> bool {
 pub fn log_lines(ui: &mut Ui, lines: &[String], max: usize) {
     let start = lines.len().saturating_sub(max);
     for line in &lines[start..] {
-        ui.label(
-            RichText::new(line.as_str())
-                .monospace()
-                .size(11.0)
-                .color(theme::TEXT_FAINT),
+        ui.add(
+            egui::Label::new(
+                RichText::new(line.as_str())
+                    .monospace()
+                    .size(12.0)
+                    .color(theme::TEXT_FAINT),
+            )
+            .wrap(true),
         );
     }
 }

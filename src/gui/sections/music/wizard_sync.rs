@@ -43,7 +43,7 @@ pub(super) fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
                 let frac = (prog_current as f32 / prog_total as f32).clamp(0.0, 1.0);
                 ui.add(
                     egui::ProgressBar::new(frac)
-                        .desired_width(420.0)
+                        .desired_width(ui.available_width())
                         .fill(theme::ACCENT)
                 );
                 ui.label(
@@ -55,7 +55,7 @@ pub(super) fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
                 ui.add(
                     egui::ProgressBar::new(0.0)
                         .animate(true)
-                        .desired_width(420.0)
+                        .desired_width(ui.available_width())
                         .fill(theme::ACCENT)
                 );
                 if !prog_label.is_empty() {
@@ -119,14 +119,24 @@ pub(super) fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
     }
 }
 
-fn log_frame(ui: &mut Ui, log: &[String], max: usize) {
+fn log_frame(ui: &mut Ui, log: &[String], _max: usize) {
+    let avail_w = ui.available_width();
+    let avail_h = ui.available_height();
     egui::Frame::none()
         .fill(theme::FIELD_BG)
         .stroke(Stroke::new(1.0, theme::BORDER))
         .rounding(Rounding::same(10.0))
         .inner_margin(egui::Margin::same(12.0))
         .show(ui, |ui| {
-            ui.set_max_width(ui.available_width());
-            progress::log_lines(ui, log, max);
+            ui.set_min_width(avail_w - 24.0);
+            egui::ScrollArea::vertical()
+                .id_source("music_wizard_log")
+                .max_height((avail_h * 0.5).clamp(160.0, 420.0))
+                .stick_to_bottom(true)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(avail_w - 24.0);
+                    progress::log_lines(ui, log, 200);
+                });
         });
 }
