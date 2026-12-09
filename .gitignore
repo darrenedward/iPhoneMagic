@@ -33,3 +33,6 @@ settings.json
 *.changes
 debian/.debhelper/
 debian/iphonemagic/
+debian/files
+debian/*.substvars
+debian/debhelper-build-stamp
