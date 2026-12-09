@@ -39,6 +39,12 @@ panic robustness, secrets/subprocess/network, incomplete code):
   fails, contacts workspace can be silently wiped after a load
   failure, corrupt `settings.json` silently resets. Dead code:
   unused `control`/`device`/`error` modules, empty `full` feature.
+- **Playlist push via ATC (todo):** local playlists currently upload
+  by staged database swap under the iTunes sync lock (`syncDidFinish`
+  is posted, but mediaplayerd doesn't re-read a swapped DB file —
+  force-quit/reopen Music on the phone to refresh; songs synced by
+  the engine don't have this problem). Proper fix: commit playlists
+  through the ATC engine (`prepare_playlists` mutation) like songs.
 - **Upstream watch:** lockdownd TLS verification is disabled in both
   `ios-core` and `idevice` (acceptable over USB; do not enable rustunes
   Wi-Fi mode until fixed upstream). Dependency hygiene: drop unused
