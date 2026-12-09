@@ -168,6 +168,10 @@ pub struct FilesApp {
     pub drag_pending: Option<(String, Vec<PathBuf>)>,
     /// Live music-sync progress (progress window + wizard step 3).
     pub sync_progress: Option<sections::music::progress::SyncProgress>,
+    /// After a successful sync to the phone, reload the catalogue
+    /// first, then push local playlists (new tracks need their
+    /// post-sync sync_ids before membership can resolve).
+    pub pending_playlist_push: bool,
     /// Cancellation flag for the running rustunes sync, if any.
     pub sync_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 
@@ -443,6 +447,7 @@ impl FilesApp {
             drag_origin: None,
             drag_pending: None,
             sync_progress: None,
+            pending_playlist_push: false,
             photos: Arc::new(Vec::new()),
             photo_path: PHOTOS_ALL.to_string(),
             photo_export_dir,
@@ -1139,6 +1144,13 @@ impl FilesApp {
                     // Phone-playlist indexes may shift on reload.
                     self.selected_phone_playlist = None;
                     self.catalog = Some(Arc::new(cat));
+                    if self.pending_playlist_push {
+                        self.pending_playlist_push = false;
+                        // Rescan local matches against the fresh
+                        // catalogue so newly-synced tracks resolve.
+                        self.ensure_local_scan();
+                        self.push_user_playlists();
+                    }
                 }
                 Event::Artwork {
                     album_sync_id,
@@ -1203,7 +1215,15 @@ impl FilesApp {
                         p.open = true;
                     }
                     if push_after {
-                        self.push_user_playlists();
+                        // Reload first: playlist tracks added by this
+                        // sync have no sync_id in the pre-sync catalogue.
+                        self.pending_playlist_push = true;
+                        if let Some(p) = self.sync_progress.as_mut() {
+                            p.log.push(
+                                "reloading library, then sending playlists…".into(),
+                            );
+                        }
+                        self.send_cmd(Cmd::Catalog);
                     }
                 }
             }

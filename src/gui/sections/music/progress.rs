@@ -82,6 +82,7 @@ pub fn launch(
 ) {
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     app.sync_cancel = Some(cancel.clone());
+    app.pending_playlist_push = false;
     let s = &app.settings;
     let cmd = crate::gui::worker::Cmd::ImportMusic {
         source: s.music_dir.clone(),
