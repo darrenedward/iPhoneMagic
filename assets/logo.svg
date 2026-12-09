@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="iPhoneMagic logo">
+  <title>iPhoneMagic</title>
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4368"/>
+      <stop offset="1" stop-color="#e62c52"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="#0d0d11" stroke="#262933" stroke-width="2"/>
+  <!-- phone body -->
+  <rect x="156" y="88" width="200" height="336" rx="32" fill="none" stroke="#f2f3f7" stroke-width="12"/>
+  <line x1="228" y1="118" x2="284" y2="118" stroke="#8a8f9e" stroke-width="8" stroke-linecap="round"/>
+  <line x1="224" y1="394" x2="288" y2="394" stroke="#8a8f9e" stroke-width="8" stroke-linecap="round"/>
+  <!-- music note -->
+  <g fill="url(#accent)">
+    <polygon points="200,184 344,160 344,214 200,238"/>
+    <rect x="200" y="184" width="19" height="158"/>
+    <rect x="325" y="160" width="19" height="150"/>
+    <ellipse cx="207" cy="342" rx="38" ry="27" transform="rotate(-20 207 342)"/>
+    <ellipse cx="285" cy="314" rx="34" ry="24" transform="rotate(-20 285 314)"/>
+  </g>
+</svg>

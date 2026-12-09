@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=iPhoneMagic
+GenericName=iOS Device Manager
+Comment=Manage your iPhone from Linux — music, photos and contacts sync without iTunes
+Exec=iphonemagic gui
+Icon=iphonemagic
+Terminal=false
+Categories=Utility;AudioVideo;
+Keywords=iphone;ios;itunes;music;photos;contacts;backup;
+StartupWMClass=iphonemagic

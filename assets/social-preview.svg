@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="iPhoneMagic — Your iPhone, managed from Linux">
+  <title>iPhoneMagic</title>
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4368"/>
+      <stop offset="1" stop-color="#e62c52"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="#0a0a0c"/>
+  <rect x="0" y="0" width="1280" height="10" fill="url(#accent)"/>
+  <!-- logo mark -->
+  <g transform="translate(88,104) scale(0.84375)">
+    <rect x="16" y="16" width="480" height="480" rx="104" fill="#0d0d11" stroke="#262933" stroke-width="2"/>
+    <rect x="186" y="88" width="140" height="336" rx="28" fill="none" stroke="#f2f3f7" stroke-width="12"/>
+    <line x1="236" y1="118" x2="276" y2="118" stroke="#8a8f9e" stroke-width="8" stroke-linecap="round"/>
+    <line x1="232" y1="394" x2="280" y2="394" stroke="#8a8f9e" stroke-width="8" stroke-linecap="round"/>
+    <g fill="url(#accent)">
+      <polygon points="254,192 318,172 318,208 254,228"/>
+      <rect x="254" y="192" width="12" height="138"/>
+      <rect x="306" y="172" width="12" height="132"/>
+      <ellipse cx="228" cy="330" rx="30" ry="22" transform="rotate(-20 228 330)"/>
+      <ellipse cx="282" cy="306" rx="27" ry="20" transform="rotate(-20 282 306)"/>
+    </g>
+  </g>
+  <text x="580" y="292" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="96" font-weight="700" fill="#f5f6f8">iPhoneMagic</text>
+  <text x="584" y="348" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="30" fill="#9aa0ae">Your iPhone, managed from Linux.</text>
+  <text x="584" y="388" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="30" fill="#9aa0ae">No iTunes required.</text>
+  <g font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#e8e9ee">
+    <rect x="584" y="424" width="150" height="52" rx="26" fill="#171a20" stroke="#2c2f38"/>
+    <text x="659" y="459" text-anchor="middle">Music</text>
+    <rect x="750" y="424" width="160" height="52" rx="26" fill="#171a20" stroke="#2c2f38"/>
+    <text x="830" y="459" text-anchor="middle">Photos</text>
+    <rect x="926" y="424" width="190" height="52" rx="26" fill="#171a20" stroke="#2c2f38"/>
+    <text x="1021" y="459" text-anchor="middle">Contacts</text>
+    <rect x="584" y="492" width="140" height="52" rx="26" fill="#171a20" stroke="#2c2f38"/>
+    <text x="654" y="527" text-anchor="middle">Files</text>
+    <rect x="740" y="492" width="320" height="52" rx="26" fill="url(#accent)"/>
+    <text x="900" y="527" text-anchor="middle" fill="#ffffff">+ iPhone backup, next</text>
+  </g>
+</svg>

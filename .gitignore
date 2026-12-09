@@ -1,0 +1,28 @@
+/target
+
+# Lavish review artifacts
+.lavish/
+
+# Local-only: raw RE decompile dumps / string extractions of third-party
+# binaries — never publish. RE notes (reference/*.md) are local-only;
+# screenshots/ (our own UI) are tracked intentionally.
+reference/rea/
+reference/analysis/
+reference/*.md
+
+# Local-only scratch prototypes (keep separate from the wired app)
+prototype-ui/
+prototype-dedupe/
+
+# Local state / backups / secrets — never commit
+*.bak
+*-wal
+*-shm
+settings.json
+*.pem
+*.key
+.env
+.env.*
+
+# Local agent working specs (internal, not published)
+.agent-os/
