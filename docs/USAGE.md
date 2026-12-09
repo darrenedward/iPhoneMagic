@@ -394,6 +394,14 @@ journalctl -u usbmuxd -n 50 --no-pager
   converting one into an editable local playlist isn't supported
   yet. Local playlists are stored as file paths, so moving your
   music folder orphans them.
+- **Playlist pushes need a Music app restart on the phone.**
+  Local playlists upload by swapping the library database under
+  the iTunes sync lock and posting `syncDidFinish`, but the phone's
+  media daemon doesn't re-read a swapped database file — force-quit
+  and re-open Music on the phone after *Send to iPhone* to see the
+  updated playlists (the database itself is already correct).
+  Engine-synced songs don't have this problem; committing playlists
+  through the ATC engine like songs is tracked future work.
 - **Contacts empty state** (no book selected) has a layout overlap
   between the heading and action buttons.
 - The **direct Push dialog** in Photos only offers JPEG/PNG;
