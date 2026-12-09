@@ -47,7 +47,7 @@ pub fn wizard_ui(
         .id_source("contacts_wizard")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(940.0));
+            ui.set_max_width(ui.available_width());
             stepper(ui, app.contacts_wizard_step);
             ui.add_space(14.0);
             egui::Frame::none()

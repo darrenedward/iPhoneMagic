@@ -34,6 +34,8 @@ pub struct SyncProgress {
     pub progress_total: usize,
     pub progress_label: String,
     pub progress_phase: String,
+    /// Local playlists sent to the phone after this sync (if any).
+    pub playlists_sent: Option<usize>,
 }
 
 impl SyncProgress {
@@ -117,6 +119,7 @@ pub fn launch(
         progress_total: 0,
         progress_label: String::new(),
         progress_phase: String::new(),
+        playlists_sent: None,
     });
     app.send_cmd(cmd);
 }

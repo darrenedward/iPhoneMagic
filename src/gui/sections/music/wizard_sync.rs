@@ -23,6 +23,7 @@ pub(super) fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
     let result = p.result.clone();
     let add = p.add;
     let keep = p.keep;
+    let playlists_sent = p.playlists_sent;
     let prog_current = p.progress_current;
     let prog_total = p.progress_total;
     let prog_label = p.progress_label.clone();
@@ -90,19 +91,35 @@ pub(super) fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
         } else {
             ("Sync complete", theme::OK)
         };
-        ui.label(RichText::new(heading).size(24.0).strong().color(color));
+        ui.horizontal(|ui| {
+            if !failed && !not_impl {
+                ui.label(RichText::new("✓").size(24.0).strong().color(theme::OK));
+                ui.add_space(4.0);
+            }
+            ui.label(RichText::new(heading).size(24.0).strong().color(color));
+        });
         if let Some(r) = &result {
             theme::meta(ui, r);
         }
         ui.add_space(12.0);
-        tiles(
-            ui,
-            [
-                ("Changed", add.unwrap_or(0).to_string(), theme::TEXT_BODY),
-                ("Already in sync", keep.unwrap_or(0).to_string(), theme::TEXT_BODY),
-                ("Removed", "0".to_string(), theme::TEXT_FAINT),
-            ],
-        );
+        let mut result_tiles: Vec<(&str, String, egui::Color32)> = vec![
+            ("Changed", add.unwrap_or(0).to_string(), theme::TEXT_BODY),
+            ("Already in sync", keep.unwrap_or(0).to_string(), theme::TEXT_BODY),
+            ("Removed", "0".to_string(), theme::TEXT_FAINT),
+        ];
+        if let Some(n) = playlists_sent {
+            result_tiles.push(("Playlists sent", n.to_string(), theme::OK));
+        }
+        match result_tiles.len() {
+            3 => {
+                let [a, b, c] = result_tiles.try_into().unwrap();
+                tiles(ui, [a, b, c]);
+            }
+            _ => {
+                let [a, b, c, d] = result_tiles.try_into().unwrap();
+                tiles(ui, [a, b, c, d]);
+            }
+        }
         ui.add_space(12.0);
         log_frame(ui, &log, 5);
         ui.add_space(14.0);

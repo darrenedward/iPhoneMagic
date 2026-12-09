@@ -373,7 +373,7 @@ fn detail(app: &mut FilesApp, ui: &mut Ui, idx: usize) {
         }
         ui.add_space(6.0);
         if ui.add_sized([140.0, 30.0], egui::Button::new("Send to iPhone")).clicked() {
-            app.push_user_playlists();
+            let _ = app.push_user_playlists();
         }
         ui.add_space(6.0);
         if ui.add_sized([130.0, 30.0], egui::Button::new("Delete playlist")).clicked() {

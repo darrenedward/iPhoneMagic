@@ -67,12 +67,33 @@ pub(super) fn step_preview(app: &mut FilesApp, ui: &mut Ui) {
     ui.add_space(14.0);
     theme::section_label(ui, "Summary");
     ui.add_space(6.0);
+    // Directional split (Prototype A): engine plan count for the
+    // computer->phone leg when exact, scan counts otherwise.
+    let (local_only_n, phone_only_n) = app
+        .local_scan
+        .as_ref()
+        .map(|s| (s.local_only.len(), s.phone_only.len()))
+        .unwrap_or((0, 0));
+    let exact_plan = plan.as_ref().map(|p| p.error.is_none() && !p.subset).unwrap_or(false);
+    let to_phone = match dir {
+        SyncDirection::PhoneToLocal => 0,
+        _ if exact_plan => add_n,
+        _ => local_only_n,
+    };
+    let to_computer = match dir {
+        SyncDirection::LocalToPhone => 0,
+        SyncDirection::PhoneToLocal => {
+            if exact_plan { add_n } else { phone_only_n }
+        }
+        SyncDirection::TwoWay => phone_only_n,
+    };
     tiles(
         ui,
         [
-            ("Will add", add_n.to_string(), theme::OK),
+            ("To iPhone", to_phone.to_string(), theme::OK),
+            ("To computer", to_computer.to_string(), theme::OK),
             ("Already in sync", keep_n.to_string(), theme::TEXT_BODY),
-            ("Will remove", "0".to_string(), theme::TEXT_FAINT),
+            ("Removed", "0".to_string(), theme::TEXT_FAINT),
         ],
     );
 

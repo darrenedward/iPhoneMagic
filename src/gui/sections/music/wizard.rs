@@ -32,7 +32,7 @@ pub fn wizard_ui(app: &mut FilesApp, ui: &mut Ui) {
         .id_source("music_wizard")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(940.0));
+            ui.set_max_width(ui.available_width());
             stepper(ui, app.wizard_step);
             ui.add_space(14.0);
             egui::Frame::none()
@@ -291,9 +291,9 @@ fn pick_music_folder(app: &mut FilesApp) {
     }
 }
 
-pub(crate) fn tiles(ui: &mut Ui, tiles: [(&str, String, Color32); 3]) {
+pub(crate) fn tiles<const N: usize>(ui: &mut Ui, tiles: [(&str, String, Color32); N]) {
     let w = ui.available_width();
-    let tw = ((w - 16.0) / 3.0).max(140.0);
+    let tw = ((w - 8.0 * (N.saturating_sub(1) as f32)) / N.max(1) as f32).max(120.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         for (label, value, color) in tiles {

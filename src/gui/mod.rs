@@ -620,14 +620,14 @@ impl FilesApp {
     /// MediaLibrary surgery). Tracks without a phone/catalog
     /// match are skipped and reported. Also runs automatically
     /// after a successful music sync to the phone.
-    pub fn push_user_playlists(&mut self) {
+    pub fn push_user_playlists(&mut self) -> Option<usize> {
         if self.settings.playlists.is_empty() {
             self.status = "no local playlists to send".into();
-            return;
+            return None;
         }
         let Some(cat) = self.catalog.clone() else {
             self.status = "load the library first".into();
-            return;
+            return None;
         };
         let mut by_path: std::collections::HashMap<PathBuf, u64> = Default::default();
         for (i, t) in cat.tracks.iter().enumerate() {
@@ -651,7 +651,7 @@ impl FilesApp {
         if resolved.is_empty() {
             self.status =
                 "no playlist tracks are on the phone yet — sync music first".into();
-            return;
+            return None;
         }
         let count = resolved.len();
         let state = crate::gui::settings::effective_state_dir(&self.settings);
@@ -666,6 +666,10 @@ impl FilesApp {
         } else {
             format!("sending {count} playlist(s) to iPhone…")
         };
+        if let Some(p) = self.sync_progress.as_mut() {
+            p.playlists_sent = Some(count);
+        }
+        Some(count)
     }
 
     /// Play a phone-only track: download to the local cache
@@ -1149,7 +1153,7 @@ impl FilesApp {
                         // Rescan local matches against the fresh
                         // catalogue so newly-synced tracks resolve.
                         self.ensure_local_scan();
-                        self.push_user_playlists();
+                        let _ = self.push_user_playlists();
                     }
                 }
                 Event::Artwork {
