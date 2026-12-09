@@ -140,6 +140,11 @@ optional debug symbols for crash reports.)
 ```sh
 git clone https://github.com/darrenedward/iPhoneMagic
 cd iPhoneMagic
+# System libraries the Rust build links against (wayland-sys, alsa-sys, …).
+# Without these, cargo fails with e.g. "Package 'wayland-client' not found".
+sudo apt install cargo rustc pkg-config libwayland-dev \
+  libxkbcommon-dev libasound2-dev libudev-dev libusb-1.0-0-dev \
+  libx11-dev libxcb1-dev libxrandr-dev libxi-dev
 cargo build --features gui
 ./target/debug/iphonemagic gui
 ```
