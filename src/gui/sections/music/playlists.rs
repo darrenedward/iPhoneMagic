@@ -53,6 +53,8 @@ pub fn playlists_ui(app: &mut FilesApp, ui: &mut Ui) -> Option<Cmd> {
     });
     ui.add_space(14.0);
 
+    let mut pending: Option<Cmd> = None;
+
     // Create playlist
     ui.horizontal(|ui| {
         ui.add_sized(
@@ -114,7 +116,15 @@ pub fn playlists_ui(app: &mut FilesApp, ui: &mut Ui) -> Option<Cmd> {
     // Playlists · iPhone (pulled from the phone library on load;
     // their tracks' files export with a two-way sync)
     ui.add_space(18.0);
-    theme::section_label(ui, "Playlists · iPhone");
+    ui.horizontal(|ui| {
+        theme::section_label(ui, "Playlists · iPhone");
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if ui.button("Refresh").clicked() {
+                app.status = "refreshing phone library…".into();
+                pending = Some(Cmd::Catalog);
+            }
+        });
+    });
     ui.add_space(6.0);
     match app.catalog.as_ref() {
         None => theme::meta(ui, "Load the iPhone library to see its playlists."),
@@ -187,7 +197,7 @@ pub fn playlists_ui(app: &mut FilesApp, ui: &mut Ui) -> Option<Cmd> {
             ui,
             "No playlists yet — create one above, then add files from the Local Library inspector.",
         );
-        return None;
+        return pending;
     }
     let names: Vec<(String, usize)> = app
         .settings
@@ -247,7 +257,7 @@ pub fn playlists_ui(app: &mut FilesApp, ui: &mut Ui) -> Option<Cmd> {
     if let Some(i) = open {
         app.selected_playlist = Some(i);
     }
-    None
+    pending
 }
 
 fn smart_row(

@@ -1117,12 +1117,16 @@ impl FilesApp {
                     }
                 }
                 Event::Online(card) => {
+                    let was_connected = self.connected;
                     self.connected = card.is_some();
                     if let Some(card) = card {
                         let name = card.name.clone();
                         self.device_card = Some(card);
                         self.status = format!("connected · {name}");
-                        if self.catalog.is_none() {
+                        if !was_connected {
+                            // (Re)connected: (re)load the catalogue so
+                            // phone-side changes made while away
+                            // (playlists added/removed, tracks) show up.
                             self.send_cmd(Cmd::Catalog);
                         }
                     } else {
@@ -1132,6 +1136,8 @@ impl FilesApp {
                 }
                 Event::CatalogLoaded(cat) => {
                     self.artwork_requested.clear();
+                    // Phone-playlist indexes may shift on reload.
+                    self.selected_phone_playlist = None;
                     self.catalog = Some(Arc::new(cat));
                 }
                 Event::Artwork {
