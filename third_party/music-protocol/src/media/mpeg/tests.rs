@@ -60,6 +60,20 @@ fn tagged(frames: Vec<Vec<u8>>, v: u8) -> Vec<u8> {
     .concat()
 }
 #[test]
+fn untagged_mp3_gets_itunes_style_defaults() {
+    // LOCAL PATCH (iPhoneMagic): missing title/artist/album must
+    // default (filename stem / Unknown Artist / Unknown Album)
+    // instead of failing projection, mirroring iTunes import.
+    let t = Temp::new();
+    let s = t.read(&tagged(vec![], 4)).unwrap();
+    assert_eq!(s.metadata.title, vec!["test".to_string()]);
+    assert_eq!(s.metadata.artist, vec!["Unknown Artist".to_string()]);
+    assert_eq!(s.metadata.album, vec!["Unknown Album".to_string()]);
+    // And the projection the engine gates on must now succeed.
+    assert!(super::projection::project(&s).is_ok());
+}
+
+#[test]
 fn real_frame_bytes_identify_tag_variants_and_distinguish_audio_changes() {
     let t = Temp::new();
     let a = tagged(vec![frame("TIT2", b"\x03Track", 4)], 4);
