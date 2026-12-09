@@ -49,6 +49,59 @@ are DRM-managed Apple ecosystems with no usable file surface
 (verified: empty `/Books/Media`, no AFC movies bucket). Videos you
 shot are handled in Photos; music videos in Music.
 
+## How it works
+
+No cloud, no account, no network server: everything runs locally
+and talks to the phone over USB through the system `usbmuxd`
+(pairing/trust is handled by your distro's usbmuxd, as with any
+Linux iOS tool).
+
+**Connection layers**
+
+- **ios-core** — lockdownd + AFC file conduit. Used to list/pull
+  files and to stage copies of the phone's databases locally.
+- **rustunes / music-protocol** (vendored, MIT) — the ATC music
+  sync engine. It opens its own usbmuxd provider and speaks
+  `com.apple.atc` to the phone.
+- **idevice** — MobileSync (`com.apple.Contacts`) for live contacts.
+- **ffmpeg/ffprobe** (external) — HEIC/video metadata, thumbnails,
+  and video decode. **rodio/symphonia** — in-process local playback.
+
+**Music.** Reading pulls `MediaLibrary.sqlitedb` (+ WAL) and
+`iTunesCDB` over AFC into a local staging area, normalizes them
+off-device (repairing sentinel/duplicate rows the phone tolerates
+but strict readers reject), and reads the catalogue locally —
+the phone's databases are never edited. Writing goes through the
+rustunes engine: it syncs over the ATC channel and the phone's own
+daemon regenerates its indexes, which is the only way tracks
+reliably appear in Music.app. Sync is additive-only, journaled,
+and verified by reading the catalogue back afterwards.
+
+**Photos.** The DCIM library is listed over AFC and the Photos
+database is read from a staged copy. Previews decode with the
+`image` crate or ffmpeg (HEIC stills, video posters); phone videos
+play through an ffmpeg decode session (raw frames + PCM).
+Pushing uploads files into DCIM under generated names inside a
+locked sync session, applies database edits to the staged copy —
+keeping a rotated `Photos.sqlite.backup` first — then swaps it
+into place. Album create/add/delete uses the same staged database.
+
+**Contacts.** Three-way sync through an editable local workspace:
+Thunderbird's per-file SQLite address books are read read-only
+(Mailcraft via its vCard/CSV export), merged into the workspace
+(UID/phone/email matches merge automatically with duplicates
+skipped; scalar conflicts and name-only probable matches wait for
+your choice in Manual mode), then pushed to the iPhone over live
+MobileSync with persisted sync anchors. Sync-to-Thunderbird writes
+the workspace back additively, backup first, and refuses to run
+while Thunderbird is open (it locks its address book).
+
+**Safety model.** Everything is additive by default — syncs never
+implicitly delete device content. Database work happens on staged
+copies with backups, preflight checks fail closed, and any
+operation that needs the phone explains itself in plain language
+in the wizard before anything is written.
+
 ## Quick start
 
 You need `usbmuxd` running (with your iPhone paired/trusted) and
