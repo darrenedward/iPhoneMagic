@@ -300,7 +300,8 @@ journalctl -u usbmuxd -n 50 --no-pager
   the phone. A phone that is locked and never trusted may not
   enumerate its Apple interfaces at all.
 - **Phone enumerates, service inactive** — replug the phone
-  (udev auto-starts usbmuxd, §1). If the service was masked by an
+  (udev auto-starts usbmuxd, §1; the app notices within seconds
+  and reloads its library). If the service was masked by an
   administrator: `sudo systemctl unmask usbmuxd.service` then
   `sudo systemctl start usbmuxd.service`.
 - **Service active, still nothing** — restart the stack cleanly:
