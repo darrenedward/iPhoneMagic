@@ -197,14 +197,31 @@ pub fn run(cmd_rx: Receiver<Cmd>, event_tx: Sender<Event>) {
     rt.block_on(async move {
         let mut connected: Option<ConnectedDevice> = None;
         let mut video: Option<VideoSession> = None;
+        let mut wanted_udid = String::new();
+        let mut online_emitted = false;
         loop {
-            let cmd = match cmd_rx.recv() {
+            // Idle poll: detect plug/unplug without a command, so a
+            // replugged phone reconnects (and the GUI reloads the
+            // catalogue) instead of needing an app restart.
+            let cmd = match cmd_rx.recv_timeout(std::time::Duration::from_secs(3)) {
                 Ok(c) => c,
-                Err(_) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    poll_presence(
+                        &mut connected,
+                        &event_tx,
+                        &wanted_udid,
+                        &mut online_emitted,
+                    )
+                    .await;
+                    continue;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             };
             match cmd {
                 Cmd::Connect { udid } => {
+                    wanted_udid = udid.clone();
                     handle_connect(&mut connected, &event_tx, &udid).await;
+                    online_emitted = connected.is_some();
                 }
                 Cmd::Navigate { path } => {
                     handle_navigate(&connected, &event_tx, &path).await;
@@ -341,6 +358,53 @@ pub fn run(cmd_rx: Receiver<Cmd>, event_tx: Sender<Event>) {
             }
         }
     });
+}
+
+fn pick_wanted_device<'a>(
+    devices: &'a [ios_core::DeviceInfo],
+    wanted_udid: &str,
+) -> Option<&'a ios_core::DeviceInfo> {
+    devices
+        .iter()
+        .find(|d| d.udid == wanted_udid)
+        .or_else(|| {
+            if wanted_udid.trim().is_empty() && devices.len() == 1 {
+                devices.first()
+            } else {
+                None
+            }
+        })
+}
+
+/// Idle presence check (3s cadence via recv_timeout): emit
+/// Online(None) once when the connected device vanishes, and
+/// auto-connect when a wanted device appears.
+async fn poll_presence(
+    connected: &mut Option<ConnectedDevice>,
+    event_tx: &Sender<Event>,
+    wanted_udid: &str,
+    online_emitted: &mut bool,
+) {
+    let devices = match ios_core::list_devices().await {
+        Ok(d) => d,
+        Err(_) => return,
+    };
+    if let Some(conn) = connected.as_ref() {
+        let still = devices.iter().any(|d| d.udid == conn.info.udid);
+        if !still {
+            *connected = None;
+            *online_emitted = false;
+            event_tx.send(Event::Online(None)).ok();
+        }
+        return;
+    }
+    if pick_wanted_device(&devices, wanted_udid).is_some() {
+        handle_connect(connected, event_tx, wanted_udid).await;
+        *online_emitted = connected.is_some();
+    } else if *online_emitted {
+        *online_emitted = false;
+        event_tx.send(Event::Online(None)).ok();
+    }
 }
 
 async fn handle_connect(

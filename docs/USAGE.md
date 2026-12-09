@@ -30,8 +30,13 @@ sudo apt install ./iphonemagic_0.1.0_amd64.deb
 
 iPhoneMagic itself installs no service and needs no system
 changes beyond the above — the app connects to usbmuxd on launch,
-and usbmuxd handles the phone from plug-in onwards. Launch it
-from your desktop menu ("iPhoneMagic") or with `iphonemagic gui`.
+and usbmuxd handles the phone from plug-in onwards. While the app
+is running it also watches for the phone being plugged in or
+unplugged (checked every few seconds when idle): plugging back in
+reconnects automatically and reloads the library, so phone-side
+changes (playlists added/removed) show up without restarting the
+app. Launch it from your desktop menu ("iPhoneMagic") or with
+`iphonemagic gui`.
 
 **How the auto-start works.** Debian's `usbmuxd` package does not
 use enable-at-boot: its service is *static*, and its udev rules
