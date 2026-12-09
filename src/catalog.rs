@@ -102,17 +102,28 @@ pub async fn stage_and_normalize(
         .with_context(|| format!("create staged dir {:?}", staged_dir))?;
 
     let stage_db = staged_dir.join("MediaLibrary.sqlitedb");
-    let db_data = crate::afc::pull_file(afc, LIVE_DB).await?;
-    std::fs::write(&stage_db, &db_data)
-        .with_context(|| format!("write staged db {:?}", stage_db))?;
-
     let stage_wal = staged_dir.join("MediaLibrary.sqlitedb-wal");
-    let wal_data = crate::afc::pull_file(afc, LIVE_DB_WAL).await?;
-    if wal_data.is_empty() {
-        anyhow::bail!("WAL pull returned empty (file might have been flushed)");
+    let stage_shm = staged_dir.join("MediaLibrary.sqlitedb-shm");
+    // Pull DB+WAL as a consistent pair. If the phone checkpoints
+    // (flushing the WAL) between the two pulls, the WAL pull comes
+    // back missing — retry the pair; on the last attempt a missing
+    // WAL means the just-pulled DB snapshot is complete on its own.
+    let mut pulled_wal = false;
+    for _attempt in 0..3 {
+        let _ = std::fs::remove_file(&stage_db);
+        let _ = std::fs::remove_file(&stage_wal);
+        let _ = std::fs::remove_file(&stage_shm);
+        let have_db = crate::photosync::download_file(afc, LIVE_DB, &stage_db).await?;
+        anyhow::ensure!(have_db, "could not read {LIVE_DB} from the phone");
+        pulled_wal =
+            crate::photosync::download_file(afc, LIVE_DB_WAL, &stage_wal).await?;
+        if pulled_wal {
+            break;
+        }
     }
-    std::fs::write(&stage_wal, &wal_data)
-        .with_context(|| format!("write staged wal {:?}", stage_wal))?;
+    if !pulled_wal {
+        let _ = std::fs::remove_file(&stage_wal);
+    }
 
     let report = crate::sync::normalize::normalize_album_artists(&stage_db)?;
     eprintln!(

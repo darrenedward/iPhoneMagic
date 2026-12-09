@@ -23,6 +23,8 @@ pub struct LocalFile {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
+    /// Duration from lofty properties (0 when unreadable).
+    pub duration_ms: u32,
 }
 
 #[derive(Clone, Default)]
@@ -149,19 +151,29 @@ const AUDIO_EXTS: [&str; 6] = ["mp3", "m4a", "flac", "wav", "ogg", "aac"];
 
 /// Best-effort tag read (title, artist, album); untagged/unreadable files
 /// simply yield `None`s and fall back to filename candidates.
-fn read_tags(path: &Path) -> (Option<String>, Option<String>, Option<String>) {
+fn read_tags(path: &Path) -> (Option<String>, Option<String>, Option<String>, u32) {
     use lofty::prelude::*;
     let Ok(tagged) = lofty::read_from_path(path) else {
-        return (None, None, None);
+        return (None, None, None, 0);
     };
+    let duration_ms = tagged
+        .properties()
+        .duration()
+        .as_millis()
+        .min(u32::MAX as u128) as u32;
     let Some(tag) = tagged.primary_tag() else {
-        return (None, None, None);
+        return (None, None, None, duration_ms);
     };
     let clean = |v: Option<std::borrow::Cow<'_, str>>| {
         v.map(|x| x.trim().to_string())
             .filter(|x| !x.is_empty())
     };
-    (clean(tag.title()), clean(tag.artist()), clean(tag.album()))
+    (
+        clean(tag.title()),
+        clean(tag.artist()),
+        clean(tag.album()),
+        duration_ms,
+    )
 }
 
 /// Recursively collect audio files under `dir` (missing dir -> empty).
@@ -183,13 +195,14 @@ pub fn scan_dir(dir: &Path) -> Vec<LocalFile> {
                 .unwrap_or(false)
             {
                 let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                let (title, artist, album) = read_tags(&path);
+                let (title, artist, album, duration_ms) = read_tags(&path);
                 out.push(LocalFile {
                     path,
                     size,
                     title,
                     artist,
                     album,
+                    duration_ms,
                 });
             }
         }
@@ -285,6 +298,35 @@ pub fn build_scan(
                     .file_stem()
                     .map(|s| norm(&s.to_string_lossy()) == afc_stem)
                     .unwrap_or(false)
+        });
+        if let Some((pos, f)) = hit {
+            matched_local[i] = Some(f.path.clone());
+            used_files.insert(pos);
+            file_matched[pos] = true;
+        }
+    }
+
+    // Third pass: engine-imported tracks arrive under short-code
+    // filenames (e.g. VCDU.mp3) with possibly rewritten titles, so
+    // neither title nor filename matching can find them. Duration
+    // (within 2s) + approximate size is a strong identity signal.
+    for (i, tr) in tracks.iter().enumerate() {
+        if matched_local[i].is_some() || tr.total_time_ms == 0 {
+            continue;
+        }
+        let hit = files.iter().enumerate().find(|(pos, f)| {
+            if used_files.contains(pos) || f.duration_ms == 0 {
+                return false;
+            }
+            let d_dur = (f.duration_ms as i64 - tr.total_time_ms as i64).abs();
+            if d_dur > 2_000 {
+                return false;
+            }
+            if tr.file_size == 0 || f.size == 0 {
+                return true; // duration-only signal
+            }
+            let d_size = (f.size as f64 - tr.file_size as f64).abs();
+            d_size <= (tr.file_size as f64 * 0.02).max(65_536.0)
         });
         if let Some((pos, f)) = hit {
             matched_local[i] = Some(f.path.clone());
@@ -431,6 +473,7 @@ mod tests {
                 title: Some("Karma Police".into()),
                 artist: Some("Radiohead".into()),
                 album: Some("OK Computer".into()),
+                duration_ms: 0,
             },
             LocalFile {
                 path: PathBuf::from("/m/New Song.mp3"),
@@ -438,6 +481,7 @@ mod tests {
                 title: Some("New Song".into()),
                 artist: Some("Nobody".into()),
                 album: Some("Singles".into()),
+                duration_ms: 0,
             },
         ];
         let scan = build_scan(PathBuf::from("/m"), 7, &tracks, files);
@@ -455,6 +499,34 @@ mod tests {
             .contains(&PathBuf::from("/m/Radiohead - Karma Police.mp3")));
     }
 
+
+    #[test]
+    fn matches_by_duration_and_size_when_engine_renames_file() {
+        // Engine-imported track: short-code filename + rewritten
+        // title. Neither title nor filename matching can find it;
+        // duration + size can.
+        let mut t = track("ABANDON (Engine Title)", "Someone Else");
+        t.afc_path = Some("/iTunes_Control/Music/F03/VCDU.mp3".into());
+        t.total_time_ms = 200_000;
+        t.file_size = 5_000_000;
+        let mut other = track("Other Song", "Nobody");
+        other.total_time_ms = 300_000;
+        other.file_size = 9_000_000;
+        let tracks = vec![t, other];
+        let files = vec![LocalFile {
+            path: PathBuf::from("/m/Abandon Ship (Galactix Remix).mp3"),
+            size: 5_050_000,
+            title: Some("Abandon Ship (Galactix Remix)".into()),
+            artist: Some("Rotan".into()),
+            album: Some("This is Dubstep 2016".into()),
+            duration_ms: 201_500,
+        }];
+        let scan = build_scan(PathBuf::from("/m"), 7, &tracks, files);
+        assert_eq!(scan.matched_count(), 1);
+        assert_eq!(scan.phone_only, vec![1]);
+        assert!(scan.local_only.is_empty());
+    }
+
     #[test]
     fn matches_by_device_filename_when_phone_title_differs() {
         // Engine-rewritten phone title doesn't match any local tag,
@@ -470,6 +542,7 @@ mod tests {
             title: Some("Abandon Ship (Galactix Remix)".into()),
             artist: Some("Rotan".into()),
             album: Some("This is Dubstep 2016".into()),
+            duration_ms: 0,
         }];
         let scan = build_scan(PathBuf::from("/m"), 7, &tracks, files);
         assert_eq!(scan.matched_count(), 1);
