@@ -44,11 +44,6 @@ with contributors welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | **Files** | A plain AFC file browser for the few places iOS exposes. |
 | **Settings** | Per-section folders/directions, merge mode, ffmpeg/usbmuxd detection, and the safety gates (backup acknowledgements, fail-closed preflight). |
 
-Books and Movies tabs were deliberately removed: on iPhone those
-are DRM-managed Apple ecosystems with no usable file surface
-(verified: empty `/Books/Media`, no AFC movies bucket). Videos you
-shot are handled in Photos; music videos in Music.
-
 ## How it works
 
 No cloud, no account, no network server: everything runs locally
