@@ -285,6 +285,16 @@ fn music_nav(app: &mut FilesApp, ui: &mut Ui) {
         let _ = app.settings.save();
     }
     if !app.settings.collapsed_playlists {
+        // Explicit entry to the centre Playlists view (the group
+        // header above only toggles collapse).
+        let all_active = app.music_view == MusicView::Playlists
+            && app.selected_playlist.is_none()
+            && app.selected_phone_playlist.is_none();
+        if nav_count_row(ui, Some(Icon::List), false, "All playlists", "", all_active, true) {
+            app.music_view = MusicView::Playlists;
+            app.selected_playlist = None;
+            app.selected_phone_playlist = None;
+        }
         let mine: Vec<(String, usize)> = app
             .settings
             .playlists
@@ -303,6 +313,30 @@ fn music_nav(app: &mut FilesApp, ui: &mut Ui) {
                     app.music_view = MusicView::Playlists;
                     app.selected_playlist = Some(i);
                     app.selected_phone_playlist = None;
+                }
+            }
+        }
+        // Phone playlists pulled from the device library on load.
+        let phone: Vec<(String, usize)> = app
+            .catalog
+            .as_ref()
+            .map(|c| {
+                c.playlists
+                    .iter()
+                    .map(|pl| (pl.name.clone(), pl.sync_ids.len()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !phone.is_empty() {
+            ui.add_space(6.0);
+            theme::meta(ui, "On iPhone");
+            for (i, (name, n)) in phone.iter().enumerate() {
+                let active = app.music_view == MusicView::Playlists
+                    && app.selected_phone_playlist == Some(i);
+                if nav_count_row(ui, Some(Icon::List), false, name, &n.to_string(), active, true) {
+                    app.music_view = MusicView::Playlists;
+                    app.selected_phone_playlist = Some(i);
+                    app.selected_playlist = None;
                 }
             }
         }
