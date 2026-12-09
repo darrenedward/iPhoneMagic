@@ -36,3 +36,6 @@ debian/iphonemagic/
 debian/files
 debian/*.substvars
 debian/debhelper-build-stamp
+
+# Local prototypes (throwaway UI exploration)
+prototype-sync-wizard/
