@@ -182,6 +182,10 @@ pub enum Event {
     CatalogLoaded(CatalogJson),
     /// Additive sync-engine music sync finished; payload is a short status.
     MusicImportDone(String),
+    /// Local playlist push (locked surgery) finished; payload is a
+    /// short status. The GUI reloads the catalogue on this so the
+    /// pushed playlists appear without a restart.
+    MusicPlaylistsDone(String),
     /// Raw JPEG/PNG cover bytes for one album, streamed in after the
     /// catalogue so the UI can pop covers in as they arrive.
     Artwork { album_sync_id: u64, bytes: Vec<u8> },
@@ -1171,7 +1175,7 @@ async fn handle_music_playlists_push(
     .await
     {
         Ok(msg) => {
-            event_tx.send(Event::Message(msg)).ok();
+            event_tx.send(Event::MusicPlaylistsDone(msg)).ok();
         }
         Err(e) => {
             event_tx

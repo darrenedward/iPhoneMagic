@@ -1227,6 +1227,16 @@ impl FilesApp {
                         self.send_cmd(Cmd::Catalog);
                     }
                 }
+                Event::MusicPlaylistsDone(msg) => {
+                    self.status = msg.clone();
+                    if let Some(p) = self.sync_progress.as_mut() {
+                        if p.log.last() != Some(&msg) {
+                            p.log.push(msg);
+                        }
+                    }
+                    // Reflect the pushed playlists without a restart.
+                    self.send_cmd(Cmd::Catalog);
+                }
             }
         }
         if let Some((w, h, bytes, index)) = pending_frame {

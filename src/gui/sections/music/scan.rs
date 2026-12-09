@@ -243,18 +243,53 @@ pub fn build_scan(
         })
         .collect();
 
-    let file_matched: Vec<bool> = file_cands
+    let mut file_matched: Vec<bool> = file_cands
         .iter()
         .map(|cs| cs.iter().any(|c| phone_key_set.contains(c.as_str())))
         .collect();
 
     let mut matched_local: Vec<Option<PathBuf>> = vec![None; tracks.len()];
+    let mut used_files: HashSet<usize> = Default::default();
     for (i, (title_key, full_key)) in keys.iter().enumerate() {
         if let Some(pos) = file_cands.iter().position(|cs| {
             cs.iter()
                 .any(|c| c == title_key || c == full_key)
         }) {
             matched_local[i] = Some(files[pos].path.clone());
+            used_files.insert(pos);
+        }
+    }
+
+    // Second pass: tracks the sync engine imported may carry a
+    // rewritten title (its tag normalization differs from lofty's
+    // read), so title matching misses them. The engine preserves
+    // the original filename on the device — match those by
+    // normalized filename stem instead.
+    for (i, t) in tracks.iter().enumerate() {
+        if matched_local[i].is_some() {
+            continue;
+        }
+        let Some(afc_path) = &t.afc_path else { continue };
+        let Some(afc_stem) = std::path::Path::new(afc_path)
+            .file_stem()
+            .map(|s| norm(&s.to_string_lossy()))
+        else {
+            continue;
+        };
+        if afc_stem.len() < 4 {
+            continue;
+        }
+        let hit = files.iter().enumerate().find(|(pos, f)| {
+            !used_files.contains(pos)
+                && f.path
+                    .file_stem()
+                    .map(|s| norm(&s.to_string_lossy()) == afc_stem)
+                    .unwrap_or(false)
+        });
+        if let Some((pos, f)) = hit {
+            matched_local[i] = Some(f.path.clone());
+            used_files.insert(pos);
+            file_matched[pos] = true;
         }
     }
 
@@ -418,5 +453,27 @@ mod tests {
         assert!(scan
             .matched_files
             .contains(&PathBuf::from("/m/Radiohead - Karma Police.mp3")));
+    }
+
+    #[test]
+    fn matches_by_device_filename_when_phone_title_differs() {
+        // Engine-rewritten phone title doesn't match any local tag,
+        // but the preserved on-device filename does.
+        let mut t = track("Abandon Ship", "Someone Else");
+        t.afc_path = Some(
+            "/iTunes_Control/Music/F03/Abandon Ship (Galactix Remix).mp3".into(),
+        );
+        let tracks = vec![t];
+        let files = vec![LocalFile {
+            path: PathBuf::from("/m/Abandon Ship (Galactix Remix).mp3"),
+            size: 1,
+            title: Some("Abandon Ship (Galactix Remix)".into()),
+            artist: Some("Rotan".into()),
+            album: Some("This is Dubstep 2016".into()),
+        }];
+        let scan = build_scan(PathBuf::from("/m"), 7, &tracks, files);
+        assert_eq!(scan.matched_count(), 1);
+        assert!(scan.phone_only.is_empty());
+        assert!(scan.local_only.is_empty());
     }
 }
