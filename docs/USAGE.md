@@ -178,6 +178,13 @@ the transport bar at the bottom controls playback and volume.
 After a sync, force-quit and re-open the Music app on the phone if
 anything looks stale.
 
+**Files with incomplete tags** sync the way iTunes handles them:
+a missing title falls back to the filename, and missing
+artist/album become **Unknown Artist** / **Unknown Album** — so
+untagged files still transfer instead of being skipped. (Files
+the engine still refuses are listed individually in the Preview
+step with the reason.)
+
 **Playlists.** The Playlists view (rail → Playlists) has three
 kinds: smart filters (Recently played, Top rated, On device, …),
 *Playlists · iPhone* — your playlists as stored on the phone,

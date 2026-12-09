@@ -93,6 +93,25 @@ pub fn read(path: &Path) -> Result<Metadata> {
     let mut metadata = from_mp4(&mp4, timing)?;
     metadata.standard_atom_counts = layout.counts;
     metadata.compilation = layout.compilation;
+    // LOCAL PATCH (iPhoneMagic): iTunes-style defaults for missing
+    // required tags instead of refusing the file at projection.
+    // iTunes imports untagged files under their filename and groups
+    // them as Unknown Artist / Unknown Album; mirror that here so
+    // incomplete metadata syncs instead of being skipped.
+    let is_missing = |values: &[String]| values.iter().all(|s| s.trim().is_empty());
+    if is_missing(&metadata.title) {
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            if !stem.trim().is_empty() {
+                metadata.title = vec![stem.to_string()];
+            }
+        }
+    }
+    if is_missing(&metadata.artist) {
+        metadata.artist = vec!["Unknown Artist".to_string()];
+    }
+    if is_missing(&metadata.album) {
+        metadata.album = vec!["Unknown Album".to_string()];
+    }
     Ok(metadata)
 }
 
