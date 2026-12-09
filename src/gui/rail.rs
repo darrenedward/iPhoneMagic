@@ -239,27 +239,51 @@ fn music_nav(app: &mut FilesApp, ui: &mut Ui) {
     if nav_count_row(ui, Some(Icon::Star), false, "Top rated", &top.to_string(), app.music_filter == MusicFilter::TopRated && app.music_view == MusicView::Library, has_catalog) {
         pick(app, MusicFilter::TopRated);
     }
-    // Phone playlists pulled from the device library, under their library.
-    let phone: Vec<(String, usize)> = app
+    // Phone playlists pulled from the device library, under their
+    // library. Collapsed by default (sidebar space), and same-name
+    // playlists are omitted here — their local counterpart above
+    // already represents them after a sync.
+    let phone: Vec<(usize, String, usize)> = app
         .catalog
         .as_ref()
         .map(|c| {
+            let local_names: Vec<String> = app
+                .settings
+                .playlists
+                .iter()
+                .map(|pl| pl.name.trim().to_lowercase())
+                .collect();
             c.playlists
                 .iter()
-                .map(|pl| (pl.name.clone(), pl.sync_ids.len()))
+                .enumerate()
+                .filter(|(_, pl)| {
+                    !local_names.contains(&pl.name.trim().to_lowercase())
+                })
+                .map(|(i, pl)| (i, pl.name.clone(), pl.sync_ids.len()))
                 .collect()
         })
         .unwrap_or_default();
     if !phone.is_empty() {
         ui.add_space(8.0);
-        theme::meta(ui, "Playlists");
-        for (i, (name, n)) in phone.iter().enumerate() {
-            let active = app.music_view == MusicView::Playlists
-                && app.selected_phone_playlist == Some(i);
-            if nav_count_row(ui, Some(Icon::List), false, name, &n.to_string(), active, has_catalog) {
-                app.music_view = MusicView::Playlists;
-                app.selected_phone_playlist = Some(i);
-                app.selected_playlist = None;
+        if group_heading(
+            ui,
+            "Playlists",
+            !app.settings.collapsed_phone_playlists,
+            Icon::List,
+        ) {
+            app.settings.collapsed_phone_playlists =
+                !app.settings.collapsed_phone_playlists;
+            let _ = app.settings.save();
+        }
+        if !app.settings.collapsed_phone_playlists {
+            for (i, name, n) in &phone {
+                let active = app.music_view == MusicView::Playlists
+                    && app.selected_phone_playlist == Some(*i);
+                if nav_count_row(ui, Some(Icon::List), false, name, &n.to_string(), active, has_catalog) {
+                    app.music_view = MusicView::Playlists;
+                    app.selected_phone_playlist = Some(*i);
+                    app.selected_playlist = None;
+                }
             }
         }
     }

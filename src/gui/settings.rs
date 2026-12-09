@@ -94,6 +94,11 @@ pub struct Settings {
     pub collapsed_local: bool,
     #[serde(default)]
     pub collapsed_playlists: bool,
+    /// Phone-playlists subsection (rail, iPhone Library group):
+    /// collapsed by default so the sidebar stays compact; only
+    /// phone-only playlists (no local counterpart) are listed.
+    #[serde(default = "default_true")]
+    pub collapsed_phone_playlists: bool,
     /// Photos rail groups collapsed (persisted UI preference).
     #[serde(default)]
     pub collapsed_photos_phone: bool,
@@ -111,6 +116,10 @@ pub struct Settings {
     /// filters, not stored). Device sync pending rustunes verification.
     #[serde(default)]
     pub playlists: Vec<UserPlaylist>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -134,6 +143,7 @@ impl Default for Settings {
             collapsed_iphone: false,
             collapsed_local: false,
             collapsed_playlists: false,
+            collapsed_phone_playlists: true,
             collapsed_photos_phone: false,
             collapsed_photos_local: false,
             collapsed_photos_playlists: false,
