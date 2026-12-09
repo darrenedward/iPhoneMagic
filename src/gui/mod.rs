@@ -1211,6 +1211,7 @@ impl FilesApp {
                         if p.log.last() != Some(&msg) {
                             p.log.push(msg.clone());
                         }
+                        p.finished = Some(p.started.elapsed());
                         p.result = Some(msg);
                         p.open = true;
                     }

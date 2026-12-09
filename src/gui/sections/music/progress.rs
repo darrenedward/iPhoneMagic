@@ -23,6 +23,8 @@ pub struct SyncProgress {
     pub log: Vec<String>,
     pub result: Option<String>,
     pub failed: bool,
+    /// Elapsed time frozen when the main transfer finished.
+    pub finished: Option<Duration>,
     pub add: Option<usize>,
     pub keep: Option<usize>,
     pub open: bool,
@@ -40,7 +42,10 @@ impl SyncProgress {
     }
 
     pub fn elapsed(&self) -> String {
-        fmt_elapsed(self.started.elapsed())
+        // Freeze at completion: after MusicImportDone the panel
+        // stays open during the catalogue reload + playlist push,
+        // and a still-ticking timer reads as "not done yet".
+        fmt_elapsed(self.finished.unwrap_or_else(|| self.started.elapsed()))
     }
 
     pub fn title(&self) -> &'static str {
@@ -103,6 +108,7 @@ pub fn launch(
         log: vec![format!("queued: {}", dir_phrase(dir))],
         result: None,
         failed: false,
+        finished: None,
         add,
         keep,
         open: true,
@@ -152,8 +158,15 @@ pub fn panel(app: &mut FilesApp, ui: &mut Ui) {
                 .inner_margin(egui::Margin::same(18.0))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
+            let heading = if app.pending_playlist_push {
+                "Sync done — sending playlists…"
+            } else if p.result.is_some() {
+                if p.failed { "Sync failed" } else { "Sync complete" }
+            } else {
+                p.title()
+            };
             ui.label(
-                RichText::new(p.title()).size(20.0).strong().color(theme::TEXT),
+                RichText::new(heading).size(20.0).strong().color(theme::TEXT),
             );
             theme::meta(
                 ui,
