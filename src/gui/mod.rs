@@ -100,6 +100,7 @@ pub struct FilesApp {
     pub status: String,
     tx: Option<Sender<Cmd>>,
     rx: Arc<Mutex<Option<Receiver<Event>>>>,
+    egui_ctx: egui::Context,
     handle: Option<JoinHandle<()>>,
     booted: bool,
 
@@ -397,6 +398,7 @@ impl FilesApp {
         };
         FilesApp {
             connected: false,
+            egui_ctx: cc.egui_ctx.clone(),
             device_card: None,
             device_field: String::new(),
             status: "starting…".to_string(),
@@ -557,6 +559,7 @@ impl FilesApp {
         }
         let (tx, rx) = channel::<Cmd>();
         let (event_tx, event_rx) = channel::<Event>();
+        let event_tx = worker::EventSender::new(event_tx, self.egui_ctx.clone());
         self.tx = Some(tx);
         *self.rx.lock().unwrap() = Some(event_rx);
         let handle = std::thread::spawn(move || worker::run(rx, event_tx));

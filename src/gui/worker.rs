@@ -16,6 +16,28 @@ use crate::afc;
 use crate::catalog::{self, CatalogJson};
 use crate::gui::settings;
 
+/// Event channel sender that also wakes the egui event loop.
+/// Without the repaint request, worker events sit queued until
+/// the next OS input event — e.g. device plug/unplug transitions
+/// from the presence poll never reach the UI on a quiet window.
+#[derive(Clone)]
+pub struct EventSender {
+    inner: Sender<Event>,
+    ctx: eframe::egui::Context,
+}
+
+impl EventSender {
+    pub fn new(inner: Sender<Event>, ctx: eframe::egui::Context) -> Self {
+        Self { inner, ctx }
+    }
+
+    pub fn send(&self, ev: Event) -> Result<(), std::sync::mpsc::SendError<Event>> {
+        let r = self.inner.send(ev);
+        self.ctx.request_repaint();
+        r
+    }
+}
+
 /// Identity shown on the rail device card (prototype-style).
 #[derive(Clone)]
 pub struct DeviceCard {
@@ -196,13 +218,14 @@ pub enum Event {
     Exported(String),
 }
 
-pub fn run(cmd_rx: Receiver<Cmd>, event_tx: Sender<Event>) {
+pub fn run(cmd_rx: Receiver<Cmd>, event_tx: EventSender) {
     let rt = tokio::runtime::Runtime::new().expect("tokio rt");
     rt.block_on(async move {
         let mut connected: Option<ConnectedDevice> = None;
         let mut video: Option<VideoSession> = None;
         let mut wanted_udid = String::new();
         let mut online_emitted = false;
+        let mut list_err_streak = 0u32;
         loop {
             // Idle poll: detect plug/unplug without a command, so a
             // replugged phone reconnects (and the GUI reloads the
@@ -215,6 +238,7 @@ pub fn run(cmd_rx: Receiver<Cmd>, event_tx: Sender<Event>) {
                         &event_tx,
                         &wanted_udid,
                         &mut online_emitted,
+                        &mut list_err_streak,
                     )
                     .await;
                     continue;
@@ -385,13 +409,32 @@ fn pick_wanted_device<'a>(
 /// auto-connect when a wanted device appears.
 async fn poll_presence(
     connected: &mut Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     wanted_udid: &str,
     online_emitted: &mut bool,
+    list_err_streak: &mut u32,
 ) {
     let devices = match ios_core::list_devices().await {
-        Ok(d) => d,
-        Err(_) => return,
+        Ok(d) => {
+            *list_err_streak = 0;
+            d
+        }
+        Err(_) => {
+            // usbmuxd unreachable (e.g. restarted on replug): its
+            // restart kills existing sessions, so after a couple of
+            // consecutive failures drop the (dead) connection and
+            // let the next successful poll reconnect fresh.
+            if connected.is_some() {
+                *list_err_streak += 1;
+                if *list_err_streak >= 2 {
+                    *connected = None;
+                    *online_emitted = false;
+                    *list_err_streak = 0;
+                    event_tx.send(Event::Online(None)).ok();
+                }
+            }
+            return;
+        }
     };
     if let Some(conn) = connected.as_ref() {
         let still = devices.iter().any(|d| d.udid == conn.info.udid);
@@ -413,7 +456,7 @@ async fn poll_presence(
 
 async fn handle_connect(
     connected: &mut Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     udid: &str,
 ) {
     let devices = match ios_core::list_devices().await {
@@ -526,7 +569,7 @@ fn marketing_name(pt: &str) -> Option<&'static str> {
 
 async fn handle_navigate(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     path: &str,
 ) {
     let Some(conn) = connected.as_ref() else {
@@ -545,7 +588,7 @@ async fn handle_navigate(
 
 async fn handle_pull(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     remote: &str,
     local: &PathBuf,
 ) {
@@ -587,7 +630,7 @@ async fn list_all_dc(
 
 async fn handle_list_photos(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     path: &str,
 ) {
     let Some(conn) = connected.as_ref() else {
@@ -620,7 +663,7 @@ async fn handle_list_photos(
 /// entry (the grid keeps its placeholder tile).
 async fn handle_photo_thumb(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     photo_path: &str,
 ) {
     let Some(conn) = connected.as_ref() else {
@@ -640,7 +683,7 @@ async fn handle_photo_thumb(
 /// HEIC; the GUI then falls back to the cached JPEG preview).
 async fn handle_photo_full(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     photo_path: &str,
 ) {
     let Some(conn) = connected.as_ref() else {
@@ -661,7 +704,7 @@ async fn handle_photo_full(
 
 async fn handle_photo_albums_list(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     force: bool,
 ) {
@@ -712,7 +755,7 @@ fn empty_sync_plan() -> PhotoSyncPlanSummary {
 
 async fn handle_photo_sync_plan(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     photos_dir: &std::path::Path,
     dir: settings::SyncDirection,
@@ -780,7 +823,7 @@ async fn handle_photo_sync_plan(
 
 async fn handle_photo_sync(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     photos_dir: &std::path::Path,
     dir: settings::SyncDirection,
@@ -819,7 +862,7 @@ async fn handle_photo_sync(
 
 async fn handle_photo_delete(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     paths: &[String],
 ) {
@@ -847,7 +890,7 @@ async fn handle_photo_delete(
 
 async fn handle_photo_album_mutate(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     mutation: crate::photosync::AlbumMutation,
 ) {
@@ -875,7 +918,7 @@ async fn handle_photo_album_mutate(
 
 async fn handle_photo_push(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     files: &[PathBuf],
 ) {
@@ -910,7 +953,7 @@ async fn handle_photo_push(
 #[allow(clippy::too_many_arguments)]
 async fn handle_photo_push_album(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     files: &[PathBuf],
     target: crate::photosync::AlbumTarget,
@@ -993,7 +1036,7 @@ fn start_video_session(
     path: &std::path::Path,
     ffmpeg: &str,
     offset: f64,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
 ) -> anyhow::Result<VideoSession> {
     let probe = std::process::Command::new(ffprobe_path(ffmpeg))
         .args(["-v", "error", "-show_entries", "stream=codec_type,width,height,avg_frame_rate", "-show_entries", "format=duration", "-of", "json"])
@@ -1160,7 +1203,7 @@ fn start_video_session(
 
 async fn handle_music_playlists_push(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     playlists: &[(String, Vec<u64>)],
 ) {
@@ -1187,7 +1230,7 @@ async fn handle_music_playlists_push(
 
 async fn handle_music_preview(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     remote: &str,
     local: &std::path::Path,
 ) {
@@ -1213,7 +1256,7 @@ async fn handle_music_preview(
 
 async fn handle_photo_play(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     photo_path: &str,
 ) {
@@ -1265,7 +1308,7 @@ async fn pull_file_to(
 
 async fn handle_push(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     local: &PathBuf,
     remote_dir: &str,
 ) {
@@ -1298,7 +1341,7 @@ async fn handle_push(
 }
 
 fn handle_contacts_import(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &Path,
     book: &Path,
     mode: crate::contacts::MergeMode,
@@ -1322,7 +1365,7 @@ fn handle_contacts_import(
     }
 }
 
-fn handle_contacts_sync_to_thunderbird(event_tx: &Sender<Event>, state: &Path, book: &Path) {
+fn handle_contacts_sync_to_thunderbird(event_tx: &EventSender, state: &Path, book: &Path) {
     match crate::contacts::sync_to_thunderbird(state, book) {
         Ok((contacts, written, backup)) => {
             event_tx
@@ -1343,7 +1386,7 @@ fn handle_contacts_sync_to_thunderbird(event_tx: &Sender<Event>, state: &Path, b
 }
 
 async fn handle_contacts_preview(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &Path,
     book: Option<&Path>,
     read_phone: bool,
@@ -1376,7 +1419,7 @@ async fn handle_contacts_preview(
 }
 
 async fn handle_contacts_import_phone(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &Path,
     udid: Option<&str>,
     mode: crate::contacts::MergeMode,
@@ -1415,7 +1458,7 @@ async fn handle_contacts_import_phone(
 }
 
 async fn handle_contacts_push_phone(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &Path,
     contacts: &[crate::contacts::Contact],
     deleted: &[i64],
@@ -1459,7 +1502,7 @@ async fn handle_contacts_push_phone(
     }
 }
 
-async fn handle_catalog(connected: &Option<ConnectedDevice>, event_tx: &Sender<Event>) {
+async fn handle_catalog(connected: &Option<ConnectedDevice>, event_tx: &EventSender) {
     let Some(conn) = connected.as_ref() else {
         event_tx.send(Event::Message("not connected".into())).ok();
         return;
@@ -1494,7 +1537,7 @@ async fn handle_catalog(connected: &Option<ConnectedDevice>, event_tx: &Sender<E
 /// become visible, so the first paint never waits on the artwork cache.
 async fn handle_artwork(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     album_sync_id: u64,
     path: &str,
 ) {
@@ -1516,7 +1559,7 @@ async fn handle_artwork(
 
 async fn handle_export(
     connected: &Option<ConnectedDevice>,
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     sync_id: u64,
     out_dir: &PathBuf,
 ) {
@@ -1552,7 +1595,7 @@ async fn handle_export(
 /// Build an engine whose events are forwarded as GUI progress; the
 /// returned holds capture accumulates SyncBlocked reasons.
 fn make_engine(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     udid: Option<String>,
     socket: Option<std::ffi::OsString>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -1599,7 +1642,7 @@ fn make_engine(
 /// Local -> phone sync-engine sync; returns the completion message.
 #[allow(clippy::too_many_arguments)]
 async fn do_local_sync(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     source: &std::path::Path,
     state: &std::path::Path,
     host_name: &str,
@@ -1653,7 +1696,7 @@ async fn do_local_sync(
 /// the journal, so a following sync matches instead of re-adding.
 #[allow(clippy::too_many_arguments)]
 async fn do_pull_export(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     source: &std::path::Path,
     state: &std::path::Path,
     udid: Option<String>,
@@ -1686,7 +1729,7 @@ async fn do_pull_export(
 }
 
 async fn handle_import_music(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     source: &std::path::Path,
     state: &std::path::Path,
     host_name: &str,
@@ -1729,7 +1772,7 @@ async fn handle_import_music(
 
 /// Read-only device readiness (sync-engine `check_device`); phone_writes=0.
 async fn handle_check_device(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     state: &std::path::Path,
     trace: &std::path::Path,
     udid: Option<String>,
@@ -1763,7 +1806,7 @@ async fn handle_check_device(
 /// Pull a fresh snapshot/journal (local writes only), then plan offline
 /// and report sync-engine' own counts for the wizard preview.
 async fn handle_plan_music(
-    event_tx: &Sender<Event>,
+    event_tx: &EventSender,
     source: &std::path::Path,
     state: &std::path::Path,
     udid: Option<String>,
@@ -1774,7 +1817,7 @@ async fn handle_plan_music(
     event_tx
         .send(Event::Message("planning sync…".into()))
         .ok();
-    let fail = |event_tx: &Sender<Event>, msg: String| {
+    let fail = |event_tx: &EventSender, msg: String| {
         event_tx
             .send(Event::PlanPreview(PlanSummary {
                 error: Some(msg),
