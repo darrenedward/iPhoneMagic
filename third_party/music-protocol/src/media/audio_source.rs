@@ -120,10 +120,22 @@ pub(crate) fn front_cover(bytes: &[u8], expected: &Source) -> Result<Option<Embe
     let mut file = Cursor::new(bytes);
     let layout = container::inspect(&mut file, size)?
         .context("the source is no longer a supported format")?;
-    ensure!(
-        read_layout(&mut file, size, layout.clone())? == *expected,
-        "the source's inspection differs"
-    );
+    let mut actual = read_layout(&mut file, size, layout.clone())?;
+    // LOCAL PATCH (iPhoneMagic): read_layout yields raw tags, while
+    // the planned source carries the iTunes-style defaults from
+    // mpeg::read; fill missing fields from it so files whose only
+    // difference is defaulted metadata still match.
+    let is_missing = |values: &[String]| values.iter().all(|s| s.trim().is_empty());
+    if is_missing(&actual.metadata.title) {
+        actual.metadata.title = expected.metadata.title.clone();
+    }
+    if is_missing(&actual.metadata.artist) {
+        actual.metadata.artist = expected.metadata.artist.clone();
+    }
+    if is_missing(&actual.metadata.album) {
+        actual.metadata.album = expected.metadata.album.clone();
+    }
+    ensure!(actual == *expected, "the source's inspection differs");
     let chosen = crate::media::mpeg::cover_index(&expected.artwork);
     let (mut front, mut at) = (None, 0);
     read_pictures(&mut file, &layout, &mut |facts, image| {
