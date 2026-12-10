@@ -260,17 +260,7 @@ pub fn panel(app: &mut FilesApp, ui: &mut Ui) {
                 .stick_to_bottom(true)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    for line in p.log.iter().rev().take(200).collect::<Vec<_>>().iter().rev() {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(line.as_str())
-                                    .monospace()
-                                    .size(12.0)
-                                    .color(theme::TEXT_FAINT),
-                            )
-                            .wrap(true),
-                        );
-                    }
+                    log_lines(ui, &p.log, 200, p.running(), p.failed);
                 });
 
             if let Some(result) = &p.result {
@@ -338,18 +328,73 @@ pub fn needs_repaint(app: &FilesApp) -> bool {
     is_running(app)
 }
 
+/// Per-line state in a sync log: earlier lines are done, the last
+/// line is the current step while running (spinner), and the result
+/// line of a failed run is marked failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogLineState {
+    Done,
+    Current,
+    Failed,
+}
+
+pub fn log_line_state(idx: usize, total: usize, running: bool, failed: bool) -> LogLineState {
+    if !running && failed && total > 0 && idx + 1 == total {
+        LogLineState::Failed
+    } else if running && idx + 1 == total {
+        LogLineState::Current
+    } else {
+        LogLineState::Done
+    }
+}
+
 /// Shared log rendering for the wizard step (the window has its own scroll).
-pub fn log_lines(ui: &mut Ui, lines: &[String], max: usize) {
+pub fn log_lines(ui: &mut Ui, lines: &[String], max: usize, running: bool, failed: bool) {
     let start = lines.len().saturating_sub(max);
-    for line in &lines[start..] {
-        ui.add(
-            egui::Label::new(
-                RichText::new(line.as_str())
-                    .monospace()
-                    .size(12.0)
-                    .color(theme::TEXT_FAINT),
-            )
-            .wrap(true),
-        );
+    for (off, line) in lines[start..].iter().enumerate() {
+        let state = log_line_state(start + off, lines.len(), running, failed);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            match state {
+                LogLineState::Done => {
+                    ui.label(RichText::new("✓").size(12.0).color(theme::OK));
+                }
+                LogLineState::Current => {
+                    ui.spinner();
+                }
+                LogLineState::Failed => {
+                    ui.label(RichText::new("✗").size(12.0).color(theme::ERR));
+                }
+            }
+            ui.add(
+                egui::Label::new(
+                    RichText::new(line.as_str())
+                        .monospace()
+                        .size(12.0)
+                        .color(theme::TEXT_FAINT),
+                )
+                .wrap(true),
+            );
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LogLineState, log_line_state};
+
+    #[test]
+    fn log_line_states_track_progress() {
+        // Running: all but last done, last current.
+        assert_eq!(log_line_state(0, 3, true, false), LogLineState::Done);
+        assert_eq!(log_line_state(1, 3, true, false), LogLineState::Done);
+        assert_eq!(log_line_state(2, 3, true, false), LogLineState::Current);
+        // Finished ok: everything done.
+        assert_eq!(log_line_state(2, 3, false, false), LogLineState::Done);
+        // Finished failed: only the result line is failed.
+        assert_eq!(log_line_state(1, 3, false, true), LogLineState::Done);
+        assert_eq!(log_line_state(2, 3, false, true), LogLineState::Failed);
+        // Empty log: no current line.
+        assert_eq!(log_line_state(0, 0, true, false), LogLineState::Done);
     }
 }

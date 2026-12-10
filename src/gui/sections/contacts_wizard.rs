@@ -748,7 +748,7 @@ fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
             }
         });
         ui.add_space(14.0);
-        log_frame(ui, &log, 7);
+        log_frame(ui, &log, true, false);
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             theme::meta(ui, "Imports merge additively · writes never delete silently.");
@@ -785,7 +785,7 @@ fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
             ],
         );
         ui.add_space(12.0);
-        log_frame(ui, &log, 5);
+        log_frame(ui, &log, false, failed);
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             if primary(ui, "Back to contacts", 170.0).clicked() {
@@ -795,7 +795,7 @@ fn step_sync(app: &mut FilesApp, ui: &mut Ui) {
     }
 }
 
-fn log_frame(ui: &mut Ui, log: &[String], _max: usize) {
+fn log_frame(ui: &mut Ui, log: &[String], running: bool, failed: bool) {
     let avail_w = ui.available_width();
     let avail_h = ui.available_height();
     egui::Frame::none()
@@ -812,7 +812,7 @@ fn log_frame(ui: &mut Ui, log: &[String], _max: usize) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_width(avail_w - 24.0);
-                    crate::gui::sections::music::progress::log_lines(ui, log, 200);
+                    crate::gui::sections::music::progress::log_lines(ui, log, 200, running, failed);
                 });
         });
 }
