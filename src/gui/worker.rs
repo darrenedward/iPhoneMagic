@@ -219,7 +219,13 @@ pub enum Event {
 }
 
 pub fn run(cmd_rx: Receiver<Cmd>, event_tx: EventSender) {
-    let rt = tokio::runtime::Runtime::new().expect("tokio rt");
+    // Large worker stacks: engine async frames (snapshot capture
+    // etc.) overflowed the default 2MiB tokio worker stacks.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(64 * 1024 * 1024)
+        .build()
+        .expect("tokio rt");
     rt.block_on(async move {
         let mut connected: Option<ConnectedDevice> = None;
         let mut video: Option<VideoSession> = None;

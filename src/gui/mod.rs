@@ -562,7 +562,13 @@ impl FilesApp {
         let event_tx = worker::EventSender::new(event_tx, self.egui_ctx.clone());
         self.tx = Some(tx);
         *self.rx.lock().unwrap() = Some(event_rx);
-        let handle = std::thread::spawn(move || worker::run(rx, event_tx));
+        // Large stack: engine async frames (snapshot capture etc.)
+        // are multi-MB in debug builds and overflowed at 2-8MB.
+        let handle = std::thread::Builder::new()
+            .name("iphonemagic-worker".to_string())
+            .stack_size(128 * 1024 * 1024)
+            .spawn(move || worker::run(rx, event_tx))
+            .expect("spawn worker thread");
         self.handle = Some(handle);
     }
 
